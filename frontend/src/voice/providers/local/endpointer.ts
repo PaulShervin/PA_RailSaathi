@@ -20,7 +20,7 @@ export interface EndpointConfig {
 }
 
 export const DEFAULT_ENDPOINT: EndpointConfig = {
-  calibrateMs: 300, minSpeechMs: 250, endSilenceMs: 1000, maxUtteranceMs: 20_000, idleMs: 8000, minThreshold: 0.015, noiseMultiplier: 3,
+  calibrateMs: 300, minSpeechMs: 250, endSilenceMs: 700, maxUtteranceMs: 20_000, idleMs: 8000, minThreshold: 0.015, noiseMultiplier: 3,
 }
 
 export class Endpointer {

@@ -18,6 +18,7 @@ from app.api.observability import ObservabilityMiddleware, configure_logging
 from app.api.routes import router as conversational_planner_router
 from app.api.goal_journey import router as goal_journey_router
 from app.api.ticketing import router as ticketing_guidance_router
+from app.api.voice import TRANSCRIBE_PATH as VOICE_TRANSCRIBE_PATH, router as voice_router
 from app.api.navigation import router as navigation_router
 from app.api.localize import LOCALIZE_PATH, router as localize_router
 from app.api.client_config import router as client_config_router
@@ -52,7 +53,8 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     app.state.rate_limiter = limiter  # also used by routes with their own budgets (AR localisation)
     app.add_middleware(GZipMiddleware, minimum_size=1024)  # the tour JSON is large; no streaming responses exist
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_body_bytes,
-                       path_limits={LOCALIZE_PATH: settings.localize_max_body_bytes})
+                       path_limits={LOCALIZE_PATH: settings.localize_max_body_bytes,
+                                    VOICE_TRANSCRIBE_PATH: settings.voice_stt_max_bytes + 65_536})
     app.add_middleware(RateLimitMiddleware, limiter=limiter, per_minute=settings.rate_limit_per_minute,
                        llm_per_minute=settings.rate_limit_llm_per_minute, signer=c.signer,
                        trusted_hops=settings.trusted_proxy_hops, trust_cf=settings.trust_cf_connecting_ip)
@@ -68,6 +70,8 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     app.add_middleware(ObservabilityMiddleware, gcp_project=settings.gcp_project)
 
     register_error_handlers(app)
+    if c.speech is not None:
+        app.router.on_startup.append(c.speech.start_warmup)  # background model load; never blocks readiness
 
     # Mount unified routers
     app.include_router(conversational_planner_router)
@@ -75,6 +79,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     app.include_router(ticketing_guidance_router)
     app.include_router(navigation_router)
     app.include_router(localize_router)
+    app.include_router(voice_router)
     app.include_router(client_config_router)
     app.include_router(delay_router)
     app.include_router(live_router)

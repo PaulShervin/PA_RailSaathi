@@ -8,6 +8,8 @@ import { formatDay, formatTime } from '../../utils/format'
 import { AlertIcon, ArrowRight, CheckIcon, TrainIcon } from '../icons'
 import { useApp } from '../PlannerContext'
 import { AppHeader, PrimaryButton, Screen } from '../ui'
+import { useGoalVoice } from '../../voice/useScreenVoice'
+import { useVoiceBridge } from '../../voice/VoiceProvider'
 
 const CLASSES: TravelClass[] = ['SL', '3A', '2A', 'CC', 'EC', '2S']
 
@@ -81,28 +83,38 @@ export default function GoalPlanner() {
   const [busy, setBusy] = useState(false)
   const set = (key: keyof Form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }))
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  /** Runs the goal planner for a request body. The form and spoken requests both come through here. */
+  const runPlan = async (body: GoalPlanRequest): Promise<GoalPlanResponse | null> => {
     setBusy(true)
     setError(null)
-    const body = toRequest(form)
     try {
       // The goal planner binds plans to the planner session token; make sure a session exists first.
       if (!planner.response) await planner.restart()
+      let result: GoalPlanResponse
       try {
-        setPlan(await planner.client.planGoal(body))
+        result = await planner.client.planGoal(body)
       } catch (err) {
         if (!(err instanceof ApiError && err.code === 'invalid_session_token')) throw err
         await planner.restart()
-        setPlan(await planner.client.planGoal(body))
+        result = await planner.client.planGoal(body)
       }
+      setPlan(result)
+      return result
     } catch (err) {
       setPlan(null)
       setError(err)
+      return null
     } finally {
       setBusy(false)
     }
   }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    await runPlan(toRequest(form))
+  }
+
+  useGoalVoice(useVoiceBridge(), runPlan, (e) => errorText(e, m, planner.language))
 
   const evaluations = plan ? [...(plan.best_match ? [plan.best_match] : []), ...plan.feasible_alternatives, ...plan.infeasible_options] : []
   const input = 'mt-1 w-full rounded-xl border border-ink-300 px-3 py-2 text-sm'

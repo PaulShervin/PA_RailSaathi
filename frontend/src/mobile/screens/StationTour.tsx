@@ -2,7 +2,7 @@
 // (buildSceneSpec), the same route API and walking preferences as the wayfinder, and Street View through Google's
 // own viewer. Lazy-loaded (App.tsx), and the 3D canvas is a further lazy chunk loaded only when WebGL exists.
 // Honesty: the model is schematic and labelled so at all times; step-free labels are shown exactly as returned.
-import { Component, lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError } from '../../api/client'
 import type { ClientConfig, StationSummary, StationTour as Tour, TourPanorama } from '../../api/types'
 import { RouteSummary } from '../../components/RouteSteps'
@@ -20,6 +20,8 @@ import { useApp } from '../PlannerContext'
 import { routeParam } from '../router'
 import { AppHeader, Screen } from '../ui'
 
+import { useVoiceBridge } from '../../voice/VoiceProvider'
+import { useTourVoice } from '../../voice/useTourVoice'
 const TourScene = lazy(() => import('../../tour/TourScene'))
 
 /** The station the tour opens on when the link names none: the one with a traced, opted-in model. */
@@ -62,6 +64,7 @@ export default function StationTour() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [flying, setFlying] = useState(false)
   const [pose, setPose] = useState<CameraPose | null>(null)
+  const cameraRef = useRef<CameraPose | null>(null)
   const [step, setStep] = useState(-1)
   const [streetView, setStreetView] = useState<{ stops: TourPanorama[]; index: number } | null>(null)
   const [blueprintOpen, setBlueprintOpen] = useState(false)
@@ -100,6 +103,12 @@ export default function StationTour() {
 
   const w = useStationWayfinding(client, stationId, stationId !== '')
   const spec = useMemo(() => (tour ? buildSceneSpec(tour) : null), [tour])
+  // Voice control of the camera (voice/useTourVoice.ts): relative to the real camera, within the existing orbit limits.
+  useTourVoice({
+    bridge: useVoiceBridge(), ready: Boolean(spec && webgl && !sceneFailed), cameraRef, home: spec?.camera ?? null,
+    limits: spec ? { minDistance: 5, maxDistance: spec.radius * 4 } : null,
+    setPose: (p) => { setStep(-1); setPose(p) }, stopFlying: () => setFlying(false),
+  })
   const route = tour?.routing_enabled && w.route?.status === 'ok' ? w.route : null
   const path = useMemo(() => (route && tour && spec ? routeToPath(route, tour, spec) : null), [route, tour, spec])
   const keyframes = useMemo(() => (path ? cameraKeyframes(path, 5) : []), [path])
@@ -189,7 +198,7 @@ export default function StationTour() {
                 <SceneBoundary onError={() => setSceneFailed(true)}>
                   <Suspense fallback={<p role="status" className="p-12 text-center text-xs text-ink-500">{t.sceneLoading}</p>}>
                     <TourScene spec={spec} floorUrl={floorUrl} modelUrl={modelUrl} reducedMotion={reduced} visibleLevel={level} selectedId={selectedId} onSelect={setSelectedId}
-                      platformFromPlan={t.platformFromPlan} markers={markers} path={path} flying={flying && !reduced} onFlyEnd={() => setFlying(false)} pose={pose}
+                      platformFromPlan={t.platformFromPlan} markers={markers} path={path} flying={flying && !reduced} onFlyEnd={() => setFlying(false)} pose={pose} cameraRef={cameraRef}
                       label={t.sceneLabel.replace('{station}', tour.station_name)} />
                   </Suspense>
                 </SceneBoundary>

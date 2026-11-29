@@ -5,6 +5,8 @@ import { ScreenBoundary } from './components/ScreenBoundary'
 import { AppProvider } from './mobile/PlannerContext'
 import { useRoute, type Route } from './mobile/router'
 import { MOBILE_STRINGS } from './mobile/strings'
+import { VoiceDock } from './voice/VoiceDock'
+import { VoiceProvider } from './voice/VoiceProvider'
 
 // Every screen is its own chunk (the entry bundle holds only the shell and router); the tour and AR code split further.
 const Confirmation = lazy(() => import('./mobile/screens/Confirmation'))
@@ -50,12 +52,16 @@ export default function App({ client }: { client?: ApiClient }) {
   const errors = MOBILE_STRINGS[planner.language].errors
   return (
     <AppProvider value={{ planner, route, go, back }}>
-      {/* Keyed by route so leaving a failed screen recovers. */}
-      <ScreenBoundary key={route} message={errors.screenFailed} reloadLabel={errors.reload}>
-        <Suspense fallback={<p role="status" className="p-6 text-center text-sm text-ink-500">{errors.loadingScreen}</p>}>
-          <Screen />
-        </Suspense>
-      </ScreenBoundary>
+      {/* The voice controller sits above the screens: changing screen never ends a voice conversation. */}
+      <VoiceProvider>
+        {/* Keyed by route so leaving a failed screen recovers. */}
+        <ScreenBoundary key={route} message={errors.screenFailed} reloadLabel={errors.reload}>
+          <Suspense fallback={<p role="status" className="p-6 text-center text-sm text-ink-500">{errors.loadingScreen}</p>}>
+            <Screen />
+          </Suspense>
+        </ScreenBoundary>
+        <VoiceDock />
+      </VoiceProvider>
     </AppProvider>
   )
 }

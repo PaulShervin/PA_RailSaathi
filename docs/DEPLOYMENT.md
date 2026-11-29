@@ -20,6 +20,9 @@ A failed smoke test therefore leaves traffic on the old revision. The very first
 `--no-traffic` (Cloud Run rejects it on create), so it goes live directly; there is nothing to protect yet. The
 workflow is skipped until the `GCP_PROJECT_ID` repository variable exists.
 
+> Local or judging run without Google Cloud: `docker compose up --build` at the repo root (UI on http://localhost:8080,
+> demo data, in-memory sessions, `APP_ENV=development`). This document covers the production Cloud Run deploy only.
+
 ## Runtime topology
 
 - Planner sessions, rate-limit counters and the RailRadar quota and cache live in **Memorystore for Redis**
@@ -198,6 +201,21 @@ application default.
 
 Push to `main` (the deploy starts once CI passes) or run the workflow manually. The job prints both service URLs
 at the end.
+
+## Speech models in the backend image
+
+The backend image carries the local speech stack (see [VOICE.md](VOICE.md)): faster-whisper with the multilingual
+`base` model (int8, CPU, pinned to Hugging Face revision `ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66`, about 145 MB of
+weights) under `/opt/models/faster-whisper-base`, and eSpeak NG (apt) with its English, Hindi and Tamil voice data. The
+**build needs internet once** (apt, the Python packages and the model download); the build fails if the model does not
+load offline or an eSpeak voice is missing. **Runtime inference is offline** (`HF_HUB_OFFLINE=1`, files loaded with
+`local_files_only`) and needs no key. Expect the image to grow by roughly 0.5 GB (model, CTranslate2, ONNX Runtime,
+PyAV, eSpeak data); the wheels exist for linux x86-64 and aarch64. On Cloud Run give the backend at least 2 vCPU and
+2 GiB if local speech is on, or set `VOICE_LOCAL_ENABLED=false` to leave it out. Speech readiness is separate from
+application readiness: a model that fails to load only marks the `local` provider not ready
+(`GET /api/voice/providers`); `/api/health` and the main screen are unaffected. This was not built in the development
+environment's container runtime (no outbound network there): run the commands below on a machine with Docker and
+internet before relying on it.
 
 ## Local verification of the images
 

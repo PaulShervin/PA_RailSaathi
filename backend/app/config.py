@@ -93,6 +93,30 @@ class Settings(BaseSettings):
     # worst-case turn plus a margin (validated below); a turn that still outlives it cannot overwrite newer state,
     # because session saves are fenced on the lock token (sessions/redis_store.py).
     llm_overall_deadline_seconds: float = Field(default=20.0, gt=0)
+    voice_deadline_seconds: float = Field(default=8.0, gt=0)  # one voice-command classification (clipped to the above)
+    # Speech providers (P1 hosted gateway: not implemented; P2 local faster-whisper + eSpeak NG; P3 browser, client side).
+    # Order = who is tried first. 'browser' is client side: the server only reports it. Unknown ids are ignored.
+    voice_local_enabled: bool = True
+    voice_stt_order: str = "gateway,local,browser"
+    voice_tts_order: str = "gateway,browser,local"
+    voice_stt_model: str = "base"  # label reported by /api/voice/providers; the weights are the files in voice_stt_model_dir
+    voice_stt_model_dir: str = "/opt/models/faster-whisper-base"
+    voice_stt_allow_download: bool = False  # development only: let faster-whisper fetch the model when the dir is missing
+    voice_stt_device: str = "cpu"
+    voice_stt_compute_type: str = "int8"
+    voice_stt_cpu_threads: int = Field(default=4, ge=1, le=64)
+    voice_stt_beam_size: int = Field(default=1, ge=1, le=10)
+    voice_stt_max_bytes: int = Field(default=2_000_000, ge=1024)  # one uploaded utterance
+    voice_stt_max_seconds: float = Field(default=30.0, gt=0)  # longest accepted utterance
+    voice_stt_timeout_seconds: float = Field(default=25.0, gt=0)  # one transcription, queue wait excluded
+    voice_stt_max_concurrency: int = Field(default=1, ge=1, le=8)
+    voice_stt_queue_wait_seconds: float = Field(default=5.0, ge=0)  # waiting for a free slot before answering 429
+    voice_tts_engine: str = "espeak-ng"
+    voice_tts_max_chars: int = Field(default=500, ge=10, le=2000)
+    voice_tts_timeout_seconds: float = Field(default=10.0, gt=0)
+    voice_tts_cache_entries: int = Field(default=128, ge=0, le=2000)
+    voice_gateway_enabled: bool = False  # reserved for the hosted gateway (P1); nothing reads it yet
+    voice_gateway_base_url: str = ""
     session_lock_ttl_ms: int = Field(default=45_000, ge=1000)
     session_lock_wait_seconds: float = Field(default=10.0, gt=0)
     # Number of trusted reverse proxies in front of the app, used to pick the client IP from X-Forwarded-For

@@ -26,11 +26,12 @@ def error_json(status: int, code: str, message: str, headers: dict[str, str] | N
 
 
 def is_llm_route(method: str, path: str) -> bool:
-    """Routes that can reach an LLM: ticketing chat, goal-planner prompt parsing, planner messages and AR
-    localisation."""
+    """Routes that can reach an LLM: ticketing chat, goal-planner prompt parsing, planner messages, AR
+    localisation and voice-command interpretation."""
     if method != "POST":
         return False
-    return (path in ("/api/chat", "/api/journey/plan", "/api/journey/refine", "/api/navigation/localize")
+    return (path in ("/api/chat", "/api/journey/plan", "/api/journey/refine", "/api/navigation/localize",
+                    "/api/voice/interpret", "/api/voice/transcribe")
             or path.endswith("/messages"))
 
 

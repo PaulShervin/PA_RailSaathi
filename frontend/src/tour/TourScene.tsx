@@ -39,6 +39,8 @@ export interface TourSceneProps {
   pose: CameraPose | null
   /** Accessible description of the canvas. */
   label: string
+  /** Kept up to date with the real camera, so voice commands move relative to what the passenger actually sees. */
+  cameraRef?: MutableRefObject<CameraPose | null>
 }
 
 const PIN_COLOR: Record<string, string> = {
@@ -64,7 +66,7 @@ export default function TourScene(props: TourSceneProps) {
   )
 }
 
-function SceneContent({ spec, floorUrl, modelUrl = null, platformFromPlan, reducedMotion = false, visibleLevel, selectedId, onSelect, markers, path, flying, onFlyEnd, pose }: TourSceneProps) {
+function SceneContent({ spec, floorUrl, modelUrl = null, platformFromPlan, reducedMotion = false, visibleLevel, selectedId, onSelect, markers, path, flying, onFlyEnd, pose, cameraRef }: TourSceneProps) {
   const controls = useRef<OrbitControlsImpl | null>(null)
   const shown = (level: number) => visibleLevel === 'all' || visibleLevel === level
   const markerText = new Map(markers.map((mk) => [mk.id, mk.text]))
@@ -85,6 +87,10 @@ function SceneContent({ spec, floorUrl, modelUrl = null, platformFromPlan, reduc
       {path && path.length > 1 && <RouteTube path={path} pulse={!reducedMotion} />}
       <CameraRig controls={controls} spec={spec} path={path} flying={flying} onFlyEnd={onFlyEnd} pose={pose} />
       <OrbitControls ref={controls} makeDefault enabled={!flying} target={spec.camera.target}
+        onChange={() => {
+          const c = controls.current
+          if (cameraRef && c) cameraRef.current = { position: c.object.position.toArray() as Vec3, target: c.target.toArray() as Vec3 }
+        }}
         maxPolarAngle={Math.PI / 2.05} minDistance={5} maxDistance={spec.radius * 4} />
     </>
   )

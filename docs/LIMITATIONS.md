@@ -90,6 +90,16 @@ or beacon positioning, and languages other than English and Tamil.
   - Tamil (`ta-IN`) and mixed Tamil-English accuracy is not verified.
   - The transcript is never sent automatically.
   - Read-aloud depends on the voices installed on the device.
+  - `POST /api/voice/interpret` needs a configured model. Without one it answers `UNKNOWN` (`source: "rules"`);
+    there is no rule-based command matcher on the server. Hindi and Hinglish are in the prompt but not tested
+    against a real model.
+- **Local speech (server side, Docker image):** faster-whisper `base` is the smallest multilingual model and is weak
+  on Tamil, Hindi and mixed Tamil-English or Hindi-English speech, on accents and in noise; accuracy has not been
+  measured here. It runs on CPU: about one second for a short English command on a laptop in a test, several seconds
+  on a small server, and one transcription at a time by default (others wait up to 5 s, then get 429). It can drop
+  or garble very quiet speech. eSpeak NG is intelligible but robotic, and its Hindi and Tamil prosody is
+  rough; the browser's own voice is better where one exists, which is why the default TTS order prefers it. Audio of
+  more than 30 s is rejected. The hosted gateway (P1) is reserved and not implemented.
 - **Axe:** every screen passes axe with zero violations in the Playwright suite (the legacy `#/classic` desktop
   view has been removed; an old link opens home). Some states are also not axe-checked: goal results, ticketing answers and the Street View dialog.
 - Street View under the production Content-Security-Policy has not been tested, because no Maps key or panoramas exist

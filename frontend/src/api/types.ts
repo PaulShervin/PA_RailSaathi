@@ -897,3 +897,37 @@ export interface LocalizeResponse {
   /** `live` / `gemini-vision` with an "Approximate…" note, or `unavailable`. */
   provenance: Provenance
 }
+
+// ---- Voice command interpreter (backend api/voice.py): classification only, never railway facts ----
+export interface VoiceInterpretRequest {
+  text: string
+  language: Language
+  context: { screen: string | null; has_confirmed_journey: boolean; navigation_active: boolean; has_options: boolean }
+}
+export interface VoiceInterpretResponse {
+  intent: string
+  parameters: Record<string, unknown>
+  source: 'llm' | 'rules'
+  confidence: number
+}
+
+// ---- Speech providers (local STT/TTS) ----
+export type SpeechProviderId = 'gateway' | 'local' | 'browser'
+export interface SpeechProviderInfo {
+  id: SpeechProviderId
+  kind: 'server' | 'client'
+  configured: boolean
+  ready: boolean
+  reason: string | null
+  detail?: Record<string, unknown>
+}
+export interface SpeechProviderGroup { order: string[]; providers: SpeechProviderInfo[] }
+export interface VoiceProvidersResponse { stt: SpeechProviderGroup; tts: SpeechProviderGroup }
+export interface VoiceTranscribeResponse {
+  text: string
+  language: string | null
+  provider: string
+  duration_ms: number
+  audio_ms: number
+  no_speech: boolean
+}

@@ -21,6 +21,14 @@ the UI does not label it; see [What you see locally](#what-you-see-locally). The
 | 5 | **Delay estimate** | A trained gradient-boosting model. Its measured error is shown with every answer: **MAE 40 min** on held-out trains ([model card](docs/DELAY_MODEL.md)) | `backend/app/delay/` |
 | 6 | **Station navigation** | Routes over **schematic** layouts at 4 stations (routing at Chennai Central only), current and what-if closures, a 3D virtual tour, and camera (AR) guidance that stays off in production until its evaluation passes | `backend/app/navigation/`, `frontend/src/{navigation,ar,tour}/` |
 
+**Voice-first control.** Tap the microphone once (it floats on every screen) and keep talking: plan and confirm a
+journey, ask for delay and live status, navigate the station step by step, ask ticketing questions and switch screens,
+in English, Tamil, Tanglish, Hindi or Hinglish. It uses the same functions as the buttons, speaks only results the
+backend returned, and the buttons and text boxes still work. Speech runs with **no API key**: Faster Whisper and eSpeak NG
+inside the backend image (so it also works in Firefox), with the browser's own speech as the fallback and a reserved slot
+for a hosted gateway ([hand-off](docs/VOICE_GATEWAY_HANDOFF.md)). See [docs/VOICE.md](docs/VOICE.md) for the architecture,
+the actions, the limits and the manual microphone test. The microphone needs https or `localhost`.
+
 The mobile UI (dashboard, voice assistant, route cards and station navigation screen) is the design of the team
 lead, **PaulShervin**. It was ported onto this repository's API client, provenance badges and Tamil strings. See
 [docs/STATION_NAVIGATION.md](docs/STATION_NAVIGATION.md).
@@ -40,6 +48,18 @@ browser (PWA, HTTPS) ──► frontend: nginx on Cloud Run ── /api/* ──
 Requests are same-origin, so the browser needs no CORS. The backend exposes no static files. Details:
 [ARCHITECTURE](docs/ARCHITECTURE.md), [DEPLOYMENT](docs/DEPLOYMENT.md), [RUNBOOK](docs/RUNBOOK.md) and
 [SECURITY](docs/SECURITY.md).
+
+## Docker (one command)
+
+```bash
+docker compose up --build     # then open http://localhost:8080
+```
+
+No `.env` file, API keys, Redis or cloud account is needed: the stack runs the backend with simulated trains
+(`RAILWAY_DATA_MODE=demo`) in `APP_ENV=development` (production refuses demo data), and nginx serves the UI and
+proxies `/api` to the backend on the same origin. Checks: `curl localhost:8080/healthz`, `curl localhost:8080/api/health`.
+Copy [.env.example](.env.example) to `.env` to change the port (`HTTP_PORT`), data mode or optional keys.
+Stop with `docker compose down`.
 
 ## Quick start (Windows, macOS, Linux)
 
@@ -173,6 +193,8 @@ CI (`.github/workflows/ci.yml`) runs all of the above except k6, plus three depe
 | [API](docs/API.md) | Every endpoint, provenance, tokens, errors and limits ([requests.http](docs/requests.http)) |
 | [Architecture](docs/ARCHITECTURE.md) | Modules, the planner state machine and ranking model, platform adapters |
 | [Station navigation](docs/STATION_NAVIGATION.md) | The navigation screen as wired, stations, closures, tour, authoring |
+| [Voice control](docs/VOICE.md) | The global voice controller, speech providers, supported actions, limits and the manual microphone test |
+| [Voice gateway hand-off](docs/VOICE_GATEWAY_HANDOFF.md) | The provider interfaces and how to add the hosted P1 provider |
 | [AR guidance](docs/AR_GUIDANCE.md) | The AR model card and the production gate |
 | [Delay model](docs/DELAY_MODEL.md) | The delay model card: MAE, data provenance, limits |
 | [Data providers](docs/DATA_PROVIDERS.md) | Every data source and the interface to replace it |

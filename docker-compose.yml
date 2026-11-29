@@ -1,0 +1,74 @@
+# RailSaathi AI: one-command local stack.
+#   docker compose up --build        then open http://localhost:8080
+# Works with NO .env file and no API keys: simulated trains (RAILWAY_DATA_MODE=demo), rule-based
+# language understanding (LLM_PROVIDER=none), in-memory sessions (no Redis). See .env.example for every option.
+#
+# APP_ENV=development on purpose: the backend image defaults to production, which refuses demo data and
+# requires Redis, SESSION_SIGNING_KEY and GCP. This stack is the local/judging run, not the Cloud Run deploy.
+name: railsaathi
+
+services:
+  backend:
+    build:
+      context: ./backend
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      PORT: "8080"
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+      TIMEZONE: ${TIMEZONE:-Asia/Kolkata}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      RAILWAY_DATA_MODE: ${RAILWAY_DATA_MODE:-demo}
+      RAILRADAR_API_KEY: ${RAILRADAR_API_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-none}
+      LLM_FALLBACK: ${LLM_FALLBACK:-none}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GOOGLE_CLOUD_PROJECT: ${GOOGLE_CLOUD_PROJECT:-}
+      GOOGLE_CLOUD_LOCATION: ${GOOGLE_CLOUD_LOCATION:-us-central1}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.0-flash}
+      REDIS_URL: ${REDIS_URL:-}
+      SESSION_SIGNING_KEY: ${SESSION_SIGNING_KEY:-}
+      GOOGLE_MAPS_BROWSER_KEY: ${GOOGLE_MAPS_BROWSER_KEY:-}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-60}
+      RATE_LIMIT_LLM_PER_MINUTE: ${RATE_LIMIT_LLM_PER_MINUTE:-20}
+      # Speech: local faster-whisper + eSpeak NG baked into the image (no keys, no network at runtime). All optional.
+      VOICE_LOCAL_ENABLED: ${VOICE_LOCAL_ENABLED:-true}
+      VOICE_STT_ORDER: ${VOICE_STT_ORDER:-gateway,local,browser}
+      VOICE_TTS_ORDER: ${VOICE_TTS_ORDER:-gateway,browser,local}
+      VOICE_STT_MODEL: ${VOICE_STT_MODEL:-base}
+      VOICE_STT_DEVICE: ${VOICE_STT_DEVICE:-cpu}
+      VOICE_STT_COMPUTE_TYPE: ${VOICE_STT_COMPUTE_TYPE:-int8}
+      VOICE_STT_CPU_THREADS: ${VOICE_STT_CPU_THREADS:-4}
+      VOICE_TTS_ENGINE: ${VOICE_TTS_ENGINE:-espeak-ng}
+      VOICE_GATEWAY_ENABLED: ${VOICE_GATEWAY_ENABLED:-false}
+      VOICE_GATEWAY_BASE_URL: ${VOICE_GATEWAY_BASE_URL:-}
+    expose:
+      - "8080"
+    # The image's own HEALTHCHECK (GET /api/health) applies; restated so compose owns the timings.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    # App readiness only. Speech readiness is separate (GET /api/voice/providers): a speech failure never fails this.
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    environment:
+      PORT: "8080"
+      # Same-origin proxy: the browser only talks to :8080; nginx forwards /api to the backend service.
+      BACKEND_URL: http://backend:8080
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    restart: unless-stopped

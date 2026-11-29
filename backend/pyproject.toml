@@ -20,6 +20,7 @@ dependencies = [
     "google-auth>=2.30,<3",
     "python-multipart>=0.0.20",
     "ntes-client==0.1.4",
+    "faster-whisper>=1.1,<2",
 ]
 
 [dependency-groups]
@@ -54,6 +55,7 @@ ignore = ["E501", "B905"]
 [tool.ruff.lint.per-file-ignores]
 "app/api/routes.py" = ["B008"]  # FastAPI Body(...) defaults are idiomatic
 "app/api/live.py" = ["B008"]  # FastAPI Query(...) defaults are idiomatic
+"app/api/voice.py" = ["B008"]  # FastAPI File(...) / Form(...) defaults are idiomatic
 
 [tool.uv]
 package = false

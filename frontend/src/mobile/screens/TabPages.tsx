@@ -13,6 +13,8 @@ import {
   TrainIcon,
 } from '../icons'
 import { useApp } from '../PlannerContext'
+import { useAlertsVoice } from '../../voice/useAlertsVoice'
+import { useVoiceBridge } from '../../voice/VoiceProvider'
 import { loadTrips, removeTrip, type SavedTrip } from '../trips'
 import { ProvenanceBadge } from '../../components/ProvenanceBadge'
 import { Logo, Screen } from '../ui'
@@ -124,7 +126,7 @@ export function Alerts() {
   const [loadingPred, setLoadingPred] = useState(false)
   const boardCall = useRef<AbortController | null>(null)
 
-  const fetchLiveBoard = async (code: string) => {
+  const fetchLiveBoard = async (code: string): Promise<DepartureBoard | null> => {
     boardCall.current?.abort() // a slower earlier station must not overwrite the current one
     const call = new AbortController()
     boardCall.current = call
@@ -133,17 +135,23 @@ export function Alerts() {
     try {
       const res = await client.departures(code, { signal: call.signal })
       if (!call.signal.aborted) setBoard(res)
+      return call.signal.aborted ? null : res
     } catch (err) {
-      if (call.signal.aborted || (err instanceof ApiError && err.isAborted)) return
+      if (call.signal.aborted || (err instanceof ApiError && err.isAborted)) return null
       setBoard(null)
       setBoardError(failureMessage(err, fill(m.alerts.board.loadFailed, { station: code }), m, planner.language))
+      return null
     } finally {
       if (!call.signal.aborted) setLoadingLive(false)
     }
   }
 
+  // The newest board request, so voice can await the one the screen already started instead of asking twice.
+  const boardPromise = useRef<Promise<DepartureBoard | null>>(Promise.resolve(null))
+  const refreshBoard = () => { boardPromise.current = fetchLiveBoard(selectedStation); return boardPromise.current }
+
   useEffect(() => {
-    fetchLiveBoard(selectedStation)
+    boardPromise.current = fetchLiveBoard(selectedStation)
     // A delay estimate is for one station: never leave the previous station's result under the new board.
     setPrediction(null)
     setPredictionError(null)
@@ -151,18 +159,28 @@ export function Alerts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedStation])
 
-  const runDelayPrediction = async () => {
+  const runDelayPrediction = async (train: string = predictTrainNo, station: string = selectedStation): Promise<DelayPrediction | string> => {
     setLoadingPred(true)
     setPredictionError(null)
     try {
-      setPrediction(await client.predictDelay(predictTrainNo.trim(), selectedStation))
+      const result = await client.predictDelay(train.trim(), station)
+      setPrediction(result)
+      return result
     } catch (err) {
+      const text = failureMessage(err, m.alerts.delay.unavailableTitle, m, planner.language)
       setPrediction(null)
-      setPredictionError(failureMessage(err, m.alerts.delay.unavailableTitle, m, planner.language))
+      setPredictionError(text)
+      return text
     } finally {
       setLoadingPred(false)
     }
   }
+
+  // Voice control: the same board and prediction functions the buttons call (see voice/useAlertsVoice.ts).
+  useAlertsVoice(
+    { bridge: useVoiceBridge(), station: selectedStation, setStation: setSelectedStation, setTrain: setPredictTrainNo, predict: runDelayPrediction },
+    { current: () => boardPromise.current, refresh: refreshBoard },
+  )
 
   const d = m.alerts.delay
   return (
@@ -189,7 +207,7 @@ export function Alerts() {
           />
           <button
             type="button"
-            onClick={runDelayPrediction}
+            onClick={() => void runDelayPrediction()}
             disabled={loadingPred}
             className="rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white hover:bg-brand-700 disabled:opacity-50"
           >
@@ -211,7 +229,7 @@ export function Alerts() {
           <span className="text-xs font-bold text-brand-900">{m.alerts.board.title}</span>
           <button
             type="button"
-            onClick={() => fetchLiveBoard(selectedStation)}
+            onClick={() => void refreshBoard()}
             className="text-brand-600 hover:text-brand-800"
             title={m.alerts.board.refresh}
             aria-label={m.alerts.board.refresh}

@@ -45,6 +45,8 @@ from app.security.tokens import SessionTokenSigner, build_signer
 from app.sessions.redis_store import RedisSessionStore
 from app.sessions.store import InMemorySessionStore, SessionStore
 from app.stations.resolver import StationResolver
+from app.voice.interpreter import VoiceInterpreter
+from app.voice.providers.registry import ProviderRegistry, build_speech
 
 log = logging.getLogger("railsaathi")
 
@@ -75,6 +77,10 @@ class Container:
     station_disruptions: DisruptionStore | None = None  # closures and outages, TTL'd, internal writes only
     vision: VisionLocalizer | None = None  # AR localisation; None -> /localize answers `unavailable`
     vision_reason: str | None = None
+    voice_llm: ChatLLM | None = None  # voice-command classifier LLM; None -> /api/voice/interpret answers UNKNOWN
+    voice_llm_reason: str | None = None
+    voice: VoiceInterpreter | None = None
+    speech: ProviderRegistry | None = None  # STT/TTS providers (local models; hosted gateway reserved)
 
     @property
     def agent_llm(self) -> ChatLLM:
@@ -207,6 +213,42 @@ def build_chat_llm(settings: Settings) -> tuple[ChatLLM | None, str | None]:
         from app.llm.ollama import OllamaChatLLM
 
         return _rules_rescue(FallbackChatLLM(gemini, OllamaChatLLM(settings, system_instruction=SYSTEM_INSTRUCTION))), None
+    return gemini, None
+
+
+def build_voice_llm(settings: Settings) -> tuple[ChatLLM | None, str | None]:
+    """Voice-command classifier LLM: (llm, reason_if_unavailable). Same provider choice as the ticketing chat
+    (Gemini; the local Ollama model in development, alone or as Gemini's fallback) with the classifier's own system
+    instruction. No rule-based rescue: without a model the endpoint answers UNKNOWN. Never contacts a provider here."""
+    from app.voice.prompt import SYSTEM_INSTRUCTION
+
+    choice = settings.llm_provider.lower()
+    if choice == "ollama":
+        if not settings.ollama_configured:
+            return None, "llm_disabled"
+        from app.llm.ollama import OllamaChatLLM
+
+        return OllamaChatLLM(settings, system_instruction=SYSTEM_INSTRUCTION), None
+    if choice != "gemini":
+        return None, "llm_disabled"
+    if not settings.gemini_configured:
+        if _ollama_fallback(settings):
+            from app.llm.ollama import OllamaChatLLM
+
+            return OllamaChatLLM(settings, system_instruction=SYSTEM_INSTRUCTION), "gemini_not_configured_using_ollama"
+        return None, "gemini_not_configured"
+    try:
+        from app.llm.gemini import GeminiChatLLM
+
+        gemini = GeminiChatLLM(settings, system_instruction=SYSTEM_INSTRUCTION)
+    except Exception as exc:  # noqa: BLE001 - degrade, never fail startup
+        log.warning("Gemini voice classifier unavailable (%s)", type(exc).__name__)
+        return None, "gemini_unavailable"
+    if _ollama_fallback(settings):
+        from app.llm.fallback import FallbackChatLLM
+        from app.llm.ollama import OllamaChatLLM
+
+        return FallbackChatLLM(gemini, OllamaChatLLM(settings, system_instruction=SYSTEM_INSTRUCTION)), None
     return gemini, None
 
 
@@ -386,7 +428,7 @@ def prepare_knowledge_db(settings: Settings) -> None:
 def build_container(settings: Settings, clock: Clock | None = None,
                     llm: IntentLLM | None = None, use_configured_llm: bool = True,
                     redis: Redis | None = None, chat_llm: ChatLLM | None = None,
-                    vision: VisionLocalizer | None = None) -> Container:
+                    vision: VisionLocalizer | None = None, voice_llm: ChatLLM | None = None) -> Container:
     """`redis` lets tests inject fakeredis; otherwise a client is built from REDIS_URL (or None)."""
     clock = clock or build_clock(settings)
     redis = redis if redis is not None else build_redis(settings)
@@ -406,6 +448,13 @@ def build_container(settings: Settings, clock: Clock | None = None,
         vision, vision_reason = build_vision_localizer(settings)
     elif vision is None:
         vision_reason = "llm_disabled"
+    voice_reason = None
+    if voice_llm is None and use_configured_llm:
+        voice_llm, voice_reason = build_voice_llm(settings)
+    elif voice_llm is None:
+        voice_reason = "llm_disabled"
+    voice = VoiceInterpreter(voice_llm, min(settings.voice_deadline_seconds, settings.llm_overall_deadline_seconds),
+                             voice_reason)
     extractor = IntentExtractor(RuleBasedExtractor(resolver), llm, reason or ("llm_disabled" if llm is None else None))
     audit = AuditLog(ttl_seconds=settings.session_ttl_minutes * 60)
     recommender = Recommender(provider, settings.min_transfer_minutes)
@@ -426,4 +475,5 @@ def build_container(settings: Settings, clock: Clock | None = None,
                      build_conversation_store(settings, redis), build_live_source(settings, provider, clock),
                      load_delay_model(settings), build_seen_trains(settings, clock, redis),
                      build_observation_sink(settings), build_station_catalogue(settings),
-                     build_disruption_store(clock, redis, settings.redis_key_prefix), vision, vision_reason)
+                     build_disruption_store(clock, redis, settings.redis_key_prefix), vision, vision_reason,
+                     voice_llm, voice_reason, voice, build_speech(settings))

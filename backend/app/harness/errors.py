@@ -28,6 +28,12 @@ class PlannerError(Exception):
         "meeting_in_past": 422,
         "date_out_of_range": 422,
         "plan_not_found": 404,
+        "invalid_audio": 400,
+        "unsupported_audio": 415,
+        "payload_too_large": 413,
+        "voice_busy": 429,
+        "speech_unavailable": 503,
+        "speech_timeout": 504,
     }
 
     def __init__(self, code: str, message: str, details: dict | None = None) -> None:

@@ -16,6 +16,8 @@ import { StationNotice } from '../../components/WayfinderParts'
 import { RouteMap } from '../../navigation/RouteMap'
 import { accessibilityPrefs, useStationNav } from '../../navigation/useStationNav'
 import { formatDay, formatTime } from '../../utils/format'
+import { useVoiceBridge } from '../../voice/VoiceProvider'
+import { useNavigationVoice } from '../../voice/useNavigationVoice'
 import { AlertIcon, ArrowRight, CameraIcon, CompassIcon, HomeIcon, InfoIcon, MapIcon, StepsIcon, TrainIcon } from '../icons'
 import { useApp } from '../PlannerContext'
 import { routeHref } from '../router'
@@ -117,6 +119,13 @@ export default function StationNavigation() {
   const navigating = nav.navStep !== null && ok !== null
   const currentInstruction = navigating ? ok.instructions[nav.navStep!] : null
   const lastStep = navigating && nav.navStep === nav.stepCount - 1
+
+  const stationLabel = details?.station.station_name ?? stations.find((s) => s.station_id === stationId)?.station_name ?? null
+  // Voice control drives this screen through the same state the buttons use (see voice/useNavigationVoice.ts).
+  useNavigationVoice({
+    bridge: useVoiceBridge(), client, lang: planner.language, nav, stationId, stationName: stationLabel, stations, pickStation: setPicked,
+    showMap: () => setView('map'), applyPrefs: (p) => { setPrefsTouched(true); setPrefs(p) },
+  })
 
   const arStation = routed && arStations.includes(stationId)
   // Secure context and a camera; checked (without prompting) only for an AR station, from the lazy AR chunk.

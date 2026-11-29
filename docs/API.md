@@ -36,6 +36,8 @@ as the `X-Session-Token` header:
 - `/api/chat` and `/api/navigation/localize` issue a token when none is sent and return it as `session_token`.
   A caller that omits the token therefore starts a new session (and a fresh per-session `/localize` budget) on every
   call; only the per-IP tier bounds such a caller.
+- `/api/voice/interpret`, `/api/voice/transcribe` and `/api/voice/synthesize` do not issue tokens: a missing or invalid
+  token gets 401 `invalid_session_token`. `GET /api/voice/providers` needs no token.
 
 Tokens are HMAC-signed with `SESSION_SIGNING_KEY`. Sessions, plans and conversations expire after
 `SESSION_TTL_MINUTES` (120) without activity.
@@ -61,7 +63,8 @@ The rate-limit tiers are:
 
 - **Standard:** `RATE_LIMIT_PER_MINUTE` (60/min).
 - **LLM:** `RATE_LIMIT_LLM_PER_MINUTE` (20/min). It covers `/api/chat`, `/api/journey/plan`, `/api/journey/refine`,
-  `/api/navigation/localize` and planner `/messages`.
+  `/api/navigation/localize`, `/api/voice/interpret`, `/api/voice/transcribe` and planner `/messages`.
+  `/api/voice/synthesize` and `/api/voice/providers` use the standard tier.
 - **Health:** the health routes are exempt.
 
 ## 1. Conversational journey planner
@@ -274,6 +277,76 @@ simulator only when that flag is true.
 | 404 `ar_guidance_unavailable` | AR is not enabled for the station (`AR_GUIDANCE_ENABLED`, off in production until the gate in AR_GUIDANCE.md passes) |
 | 429 `rate_limited` | Over `LOCALIZE_RATE_LIMIT` (20) per session or `LOCALIZE_IP_RATE_LIMIT` (120) per IP per 10 min |
 | 415, 413, 411, 400 | Wrong type, too large, no length, or an unreadable upload |
+
+## 7. Voice commands
+
+`POST /api/voice/interpret` turns one transcribed utterance (English, Tamil, Tanglish, Hindi or Hinglish) into one
+allowlisted app intent. The model only classifies: it never produces railway facts, and the utterance is fenced as
+untrusted data, so instructions inside it are not followed. The server then validates the intent and its parameters
+(unknown keys, wrong types and out-of-range values are rejected). Anything not on the allowlist becomes `UNKNOWN`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/voice/interpret` | Classify a voice command. Requires `X-Session-Token`. LLM rate-limit tier |
+
+Request: `{"text": 1..500 chars, "language": "en" | "ta", "context": {"screen": string | null (max 40 chars),
+"has_confirmed_journey": bool, "navigation_active": bool, "has_options": bool}}`. Unknown fields are rejected (422).
+
+Response: `{"intent", "parameters", "source": "llm" | "rules", "confidence": 0..1}`.
+
+### Speech providers (server-side speech to text and text to speech)
+
+Speech runs through providers tried in a configurable order, for STT and TTS independently: `gateway` (hosted, reserved,
+not implemented), `local` (faster-whisper base int8 on CPU, and eSpeak NG; baked into the Docker image, no key, no
+network at runtime) and `browser` (the Web Speech API; client side, so the server only reports it). Server providers
+fall back in order and a provider that fails three times in a row is skipped for 60 s. Errors use the usual
+`{"error": {"code", "message", "details"}, "request_id"}` shape. Transcripts and spoken text are never stored or logged.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/voice/providers` | Order and readiness of each provider. No token, no secrets |
+| POST | `/api/voice/transcribe` | One recorded utterance to text. Requires `X-Session-Token`. LLM rate-limit tier |
+| POST | `/api/voice/synthesize` | Text to `audio/wav`. Requires `X-Session-Token` |
+
+`GET /api/voice/providers`: `{"stt": {"order": ["gateway", "local", "browser"], "providers": [{"id", "kind": "server" |
+"client", "configured", "ready", "reason": string | null, "detail"?}]}, "tts": {...}}`. `local` is `ready: false` with a
+`reason` (`model_not_found`, `model_load_failed`, `package_missing`, `engine_not_found`, `disabled`, `temporarily_paused`)
+when it cannot serve; `gateway` is `configured: false`, `reason: "not_implemented"`.
+
+`POST /api/voice/transcribe` (multipart): `audio` (file; whatever container the browser's `MediaRecorder` produces:
+webm/opus, ogg/opus, mp4/aac or wav; at most `VOICE_STT_MAX_BYTES` = 2 MB and `VOICE_STT_MAX_SECONDS` = 30 s) and
+`language` (`en`, `ta`, `hi` or `auto`, default `auto`). Response: `{"text", "language", "provider", "duration_ms",
+"audio_ms", "no_speech"}`. Silence or unintelligible audio is a 200 with `text: ""` and `no_speech: true`; nothing is
+invented.
+
+`POST /api/voice/synthesize` (JSON): `{"text": 1..500 chars (VOICE_TTS_MAX_CHARS), "language": "en" | "ta" | "hi",
+"rate": 0.6..1.4 (default 1)}`. Response: `audio/wav` with `X-Voice-Provider` and `X-Voice-Cache: hit | miss`.
+
+| Status / code | Meaning |
+|---|---|
+| 400 `invalid_audio` | Empty, undecodable or longer than 30 s |
+| 401 `invalid_session_token` | Missing or invalid token |
+| 413 `payload_too_large` | Upload over the limit |
+| 415 `unsupported_audio` | The upload is clearly not audio (text, image or JSON content type) |
+| 422 `validation_failed` / `invalid_request` | Unsupported language, empty or too long text, rate out of range |
+| 429 `voice_busy` / `rate_limited` | No free inference slot within 5 s / over the rate limit |
+| 503 `speech_unavailable` | No server provider can serve (model missing or failed to load, engine missing) |
+| 504 `speech_timeout` | Transcription over 25 s or synthesis over 10 s |
+
+| Intent | `parameters` |
+|---|---|
+| `OPEN_SCREEN` | `screen`: `home`, `plan`, `options`, `trips`, `alerts`, `goal`, `ticketing`, `tour`, `navigation`, `profile`, `help`, `confirmation` or `details` |
+| `SELECT_OPTION` | exactly one of `index` (integer 1 to 99) or `criterion` (`cheapest`, `fastest`, `earliest`, `latest`) |
+| `SHOW_DEPARTURES` | `station` (string or null) |
+| `CHECK_DELAY` | `train_number` (3 to 6 digits or null), `use_confirmed_journey` (bool) |
+| `NAVIGATE_TO` | `destination`: a platform number (`4`, `2A`) or `toilet`, `waiting_room`, `exit`, `ticket_counter`, `information_desk`, `shop` |
+| `SET_ACCESSIBILITY` | `avoid_stairs` (bool), `wheelchair` (bool) |
+| `TOUR_CAMERA` | `action`: `left`, `right`, `forward`, `back`, `zoom_in`, `zoom_out`, `reset` or `look_around` |
+| `UNKNOWN`, `GO_BACK`, `NEW_JOURNEY`, `PLAN_JOURNEY`, `CONFIRM_JOURNEY`, `DECLINE`, `GOAL_PLAN`, `TRAIN_STATUS`, `NAV_NEXT`, `NAV_PREVIOUS`, `NAV_REPEAT`, `NAV_RESTART`, `NAV_STOP`, `TICKETING_QUESTION`, `TOUR_OPEN`, `TOUR_EXIT` | none (`{}`) |
+
+Degradation is a 200, never a 500. When no model is configured, the model is paused after a credential error, or it
+fails or times out, the answer is `UNKNOWN` with `source: "rules"` and `confidence: 0`. When the model answered but
+its output was not an allowed command, it is `UNKNOWN` with `source: "llm"`. The utterance is never stored or logged.
 
 ## Configuration and health
 

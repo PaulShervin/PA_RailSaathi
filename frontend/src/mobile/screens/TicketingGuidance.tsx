@@ -9,6 +9,8 @@ import { officialUrl } from '../../utils/officialLinks'
 import { AlertIcon, ArrowRight } from '../icons'
 import { useApp } from '../PlannerContext'
 import { AppHeader, PrimaryButton, Screen } from '../ui'
+import { useTicketingVoice } from '../../voice/useScreenVoice'
+import { useVoiceBridge } from '../../voice/VoiceProvider'
 
 type Turn =
   | { kind: 'user'; id: number; text: string }
@@ -112,24 +114,33 @@ export default function TicketingGuidance() {
     }
   }
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    const message = text.trim()
-    if (!message || busy) return
+  /** One question and its answer, shown in the thread. Typed and spoken questions both come through here. */
+  const runQuestion = async (message: string): Promise<TicketingResponse | null> => {
     setBusy(true)
     setError(null)
-    setText('')
     setTurns((t) => [...t, { kind: 'user', id: nextId.current++, text: message }])
     try {
       const res = await ask(message)
       conversationId.current = res.conversation_id
       setTurns((t) => [...t, { kind: 'assistant', id: nextId.current++, res }])
+      return res
     } catch (err) {
       setError(err)
+      return null
     } finally {
       setBusy(false)
     }
   }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const message = text.trim()
+    if (!message || busy) return
+    setText('')
+    await runQuestion(message)
+  }
+
+  useTicketingVoice(useVoiceBridge(), runQuestion, (e) => errorText(e, m, planner.language))
 
   return (
     <Screen header={<AppHeader />}>

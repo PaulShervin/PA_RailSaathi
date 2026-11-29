@@ -31,6 +31,9 @@ export function usePlanner(client: ApiClient = defaultApi) {
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [reference, setReference] = useState<ReferenceData | null>(null)
   const retryRef = useRef<Action | null>(null)
+  // The newest backend response and failure, readable right after an awaited action (state is stale inside a closure).
+  const latestRef = useRef<PlannerResponse | null>(null)
+  const latestErrorRef = useRef<unknown>(null)
   // The language of a session just created, whose first assistant message is its greeting.
   const pendingGreeting = useRef<Language | null>(null)
   const langRef = useRef(language)
@@ -57,6 +60,8 @@ export function usePlanner(client: ApiClient = defaultApi) {
     if (userText) setMessages((prev) => [...prev, message('user', userText)])
     try {
       const res = await action()
+      latestRef.current = res
+      latestErrorRef.current = null
       setResponse(res)
       const greetLang = pendingGreeting.current
       pendingGreeting.current = null
@@ -68,6 +73,7 @@ export function usePlanner(client: ApiClient = defaultApi) {
       return true
     } catch (err) {
       const apiErr = err instanceof ApiError ? err : new ApiError(0, 'unknown', String(err))
+      latestErrorRef.current = apiErr
       if (apiErr.isSessionGone) {
         const fresh = await startSession(langRef.current).catch(() => null)
         pendingGreeting.current = null
@@ -165,6 +171,11 @@ export function usePlanner(client: ApiClient = defaultApi) {
     restart: () => run(() => startSession(language)),
     startWithMessage,
     clearError: () => setError(null),
+    /** The newest backend response / failure, valid immediately after `await planner.send(...)` and friends. */
+    latest: () => latestRef.current,
+    latestError: () => latestErrorRef.current,
+    /** The current error text in the passenger's language. */
+    errorMessage: (e: unknown) => errorText(e, MOBILE_STRINGS[language], language),
   }
 }
 

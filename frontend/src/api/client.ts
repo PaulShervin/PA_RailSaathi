@@ -22,6 +22,10 @@ import type {
   StationSummary,
   StationTour,
   TicketingRequest,
+  VoiceInterpretRequest,
+  VoiceProvidersResponse,
+  VoiceTranscribeResponse,
+  VoiceInterpretResponse,
   TicketingResponse,
 } from './types'
 
@@ -38,6 +42,9 @@ export const READ_TIMEOUT_MS = 20_000
 export const PLANNER_TIMEOUT_MS = 45_000
 /** Camera localisation: the backend deadline (LOCALIZE_DEADLINE_SECONDS, 8 s) plus the frame upload. */
 export const LOCALIZE_TIMEOUT_MS = 15_000
+/** Local speech on a CPU: a few seconds of audio takes a second or two; allow for a busy queue. */
+export const TRANSCRIBE_TIMEOUT_MS = 30_000
+export const SYNTH_TIMEOUT_MS = 15_000
 const MAX_RETRIES = 2
 export const REQUEST_ID_HEADER = 'X-Request-Id'
 export const SESSION_TOKEN_HEADER = 'X-Session-Token'
@@ -124,6 +131,8 @@ interface Call {
   signal?: AbortSignal
   /** Planner session call (may include lock wait + LLM turn): uses PLANNER_TIMEOUT_MS. */
   planner?: boolean
+  /** Read a successful body as a Blob (audio) instead of JSON. Error bodies are still JSON. */
+  blob?: boolean
 }
 
 class NetworkFailure extends Error {}
@@ -191,7 +200,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
         throw new NetworkFailure() // fetch rejects (TypeError) only when no HTTP response arrived
       }
       // The timeout and the caller's signal stay armed while the body is read, so a stalled body cannot hang.
-      const data: unknown = await res.json().catch(() => null)
+      const data: unknown = call.blob && res.ok ? await res.blob().catch(() => null) : await res.json().catch(() => null)
       if (controller.signal.aborted) {
         if (timedOut) throw new TimedOut()
         throw new NetworkFailure() // caller abort: request() reports it as `aborted`
@@ -244,6 +253,21 @@ export function createApiClient(options: ApiClientOptions = {}) {
     // Ticketing guidance chat (LLM turn, so the planner timeout applies). Not retried: a turn is not idempotent.
     ticketing: (body: TicketingRequest, o?: O) =>
       request<TicketingResponse>('POST', '/api/chat', { body, signal: o?.signal, planner: true }),
+    // Semantic voice-command classification (LLM turn, so the planner timeout applies). Not retried.
+    voiceInterpret: (body: VoiceInterpretRequest, o?: O) =>
+      request<VoiceInterpretResponse>('POST', '/api/voice/interpret', { body, signal: o?.signal, planner: true }),
+    /** Which speech providers the server offers (no secrets; also the diagnostic view). Never throws a hard failure into the UI. */
+    voiceProviders: (o?: O) => request<VoiceProvidersResponse>('GET', '/api/voice/providers', { signal: o?.signal }),
+    /** Local speech-to-text: one recorded utterance. Not retried (CPU inference). `language` biases the model. */
+    voiceTranscribe: (audio: Blob, language: 'en' | 'ta' | 'hi' | 'auto', filename: string, o?: O) => {
+      const form = new FormData()
+      form.append('language', language)
+      form.append('audio', audio, filename)
+      return request<VoiceTranscribeResponse>('POST', '/api/voice/transcribe', { form, idempotent: false, timeoutMs: TRANSCRIBE_TIMEOUT_MS, signal: o?.signal })
+    },
+    /** Local text-to-speech: a WAV for one chunk of text. */
+    voiceSynthesize: (text: string, language: 'en' | 'ta' | 'hi', rate: number, o?: O) =>
+      request<Blob>('POST', '/api/voice/synthesize', { body: { text, language, rate }, idempotent: false, blob: true, timeoutMs: SYNTH_TIMEOUT_MS, signal: o?.signal }),
     // Live departure board for a catalogue station; `provenance.mode` may be `unavailable` (with `reason`).
     departures: (stationCode: string, o?: O) =>
       request<DepartureBoard>('GET', `/api/live/stations/${encodeURIComponent(stationCode)}/departures`, { signal: o?.signal }),

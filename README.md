@@ -25,8 +25,8 @@ the UI does not label it; see [What you see locally](#what-you-see-locally). The
 journey, ask for delay and live status, navigate the station step by step, ask ticketing questions and switch screens,
 in English, Tamil, Tanglish, Hindi or Hinglish. It uses the same functions as the buttons, speaks only results the
 backend returned, and the buttons and text boxes still work. Speech runs with **no API key**: Faster Whisper and eSpeak NG
-inside the backend image (so it also works in Firefox), with the browser's own speech as the fallback and a reserved slot
-for a hosted gateway ([hand-off](docs/VOICE_GATEWAY_HANDOFF.md)). See [docs/VOICE.md](docs/VOICE.md) for the architecture,
+inside the backend image (so it also works in Firefox), with the browser's own speech as the fallback. An optional cloud tier
+(Deepgram speech and Gemini through a Cloudflare Workers gateway, [docs/AI_GATEWAY.md](docs/AI_GATEWAY.md)) goes in front when configured. See [docs/VOICE.md](docs/VOICE.md) for the architecture,
 the actions, the limits and the manual microphone test. The microphone needs https or `localhost`.
 
 The mobile UI (dashboard, voice assistant, route cards and station navigation screen) is the design of the team
@@ -194,7 +194,8 @@ CI (`.github/workflows/ci.yml`) runs all of the above except k6, plus three depe
 | [Architecture](docs/ARCHITECTURE.md) | Modules, the planner state machine and ranking model, platform adapters |
 | [Station navigation](docs/STATION_NAVIGATION.md) | The navigation screen as wired, stations, closures, tour, authoring |
 | [Voice control](docs/VOICE.md) | The global voice controller, speech providers, supported actions, limits and the manual microphone test |
-| [Voice gateway hand-off](docs/VOICE_GATEWAY_HANDOFF.md) | The provider interfaces and how to add the hosted P1 provider |
+| [AI gateway](docs/AI_GATEWAY.md) | Cloud-first, on-premise-second, browser-and-rules-third AI; the Cloudflare Worker in `railsaathi-gateway/` |
+| [Voice gateway hand-off](docs/VOICE_GATEWAY_HANDOFF.md) | The speech provider interfaces (P1 is now implemented by the AI gateway) |
 | [AR guidance](docs/AR_GUIDANCE.md) | The AR model card and the production gate |
 | [Delay model](docs/DELAY_MODEL.md) | The delay model card: MAE, data provenance, limits |
 | [Data providers](docs/DATA_PROVIDERS.md) | Every data source and the interface to replace it |

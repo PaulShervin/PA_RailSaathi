@@ -116,7 +116,7 @@ def test_defaults_work_without_any_env():
     s = Settings(_env_file=None)
     assert (s.voice_local_enabled, s.voice_stt_device, s.voice_stt_compute_type, s.voice_stt_cpu_threads) == (True, "cpu", "int8", 4)
     assert s.voice_stt_order == "gateway,local,browser" and s.voice_tts_order == "gateway,browser,local"
-    assert s.voice_gateway_enabled is False and s.voice_gateway_base_url == ""
+    assert s.ai_gateway_url == "" and s.ai_gateway_token is None  # gateway configured by URL only; off without it
     assert s.voice_stt_beam_size == 1 and s.voice_stt_max_concurrency == 1
 
 
@@ -142,7 +142,7 @@ def test_unconfigured_gateway_is_reported_and_skipped():
     local = FakeStt()
     reg.register_stt(local)
     rows = {r["id"]: r for r in reg.report()["stt"]["providers"]}
-    assert rows["gateway"] == {"id": "gateway", "kind": "server", "configured": False, "ready": False, "reason": "not_implemented"}
+    assert rows["gateway"] == {"id": "gateway", "kind": "server", "configured": False, "ready": False, "reason": "not_configured"}
     assert rows["browser"]["kind"] == "client" and rows["browser"]["ready"] is True
     assert run(reg.transcribe(b"x", "audio/webm", "en")).provider == "local" and local.calls == 1
 
@@ -178,7 +178,7 @@ def test_breaker_skips_a_failing_provider_for_60s_then_retries():
     run(reg.transcribe(b"x", None, "en"))
     assert gw.calls == 3  # paused: not retried on every utterance
     row = next(r for r in reg.report()["stt"]["providers"] if r["id"] == "gateway")
-    assert row["reason"] == "not_implemented" or row["ready"] is False  # registered fake reports its own info
+    assert row["reason"] == "not_configured" or row["ready"] is False  # registered fake reports its own info
     clock.t += BREAKER_COOLDOWN_SECONDS + 1
     run(reg.transcribe(b"x", None, "en"))
     assert gw.calls == 4  # cooldown over: one more attempt
@@ -482,7 +482,7 @@ def test_providers_endpoint_needs_no_auth_and_has_the_contract_shape_with_no_mod
     stt = {r["id"]: r for r in body["stt"]["providers"]}
     assert stt["local"]["ready"] is False and stt["local"]["reason"] == "model_not_found"
     assert set(stt["local"]["detail"]) >= {"model", "device", "compute_type"}
-    assert stt["gateway"]["reason"] == "not_implemented" and stt["browser"]["ready"] is True
+    assert stt["gateway"]["reason"] == "not_configured" and stt["browser"]["ready"] is True
 
 
 def test_app_starts_and_is_healthy_with_the_model_missing():

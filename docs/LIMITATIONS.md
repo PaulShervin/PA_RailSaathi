@@ -31,8 +31,10 @@ or beacon positioning, and languages other than English and Tamil.
     time; then every journey, board and status answers `unavailable` with a reason (never invented data);
   - it gives no fares, so options say "Fare: check on IRCTC" and a strict budget becomes *unverified*;
   - no station facility data, so assistance and wheelchair needs are always `unknown`;
-  - direct trains only, between catalogue stations (NTES answers for station groups; trains from other stations of
-    a group are left out);
+  - direct trains only. Any of the ~9,000 stations in `backend/data/stations_catalogue.json` can be named
+    (`ALL_INDIA_STATIONS=true`, the default in live modes); a town with several stations ("Agra", "Lucknow") is asked
+    back as a choice, busiest first. NTES answers for station groups; trains from other stations of a group are left
+    out;
   - "days of run" are read as the days the train leaves the boarding station;
   - NTES identifies a run by the date it left its origin. Running status and live disruptions use the date you
     ask for (the boarding date for a plan) as that date, so for a train boarded after midnight on its second day
@@ -46,7 +48,7 @@ or beacon positioning, and languages other than English and Tamil.
     excluded);
   - it has no station facility data, so assistance and wheelchair needs are always `unknown`;
   - it searches direct trains only;
-  - only stations in `providers/data/station_catalogue.json` (about 36) can be named.
+  - any station in `backend/data/stations_catalogue.json` can be named (as for NTES).
 
   Passengers are told to verify on official Indian Railways channels before travel.
 - **The shared budgets** are 20 NTES requests per minute (RailSaathi's own politeness limit) or 10 RailRadar

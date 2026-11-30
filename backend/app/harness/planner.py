@@ -143,7 +143,8 @@ class PlannerService:
         merged = self.merger.merge(state.journey, u, self.engine.clock.now())
         corrected = _corrected_fields(state.journey, merged.changed)
         state = self._apply_merge(state, merged)
-        prefix = [msg(state.language, "unsupported", items=", ".join(u.unsupported_requests))] if u.unsupported_requests else []
+        unsupported = _real_requests(u.unsupported_requests)
+        prefix = [msg(state.language, "unsupported", items=", ".join(unsupported))] if unsupported else []
         if corrected:
             labels = ", ".join(field_label(state.language, f) for f in corrected)
             prefix.append(msg(state.language, "updated", fields=labels))
@@ -341,3 +342,20 @@ def _option_from_choice(state: SessionState, choice: str) -> str | None:
         idx = int(choice) - 1
         return recs[idx].option.option_id if 0 <= idx < len(recs) else None
     return next((r.option.option_id for r in recs if choice in [lbl.value for lbl in r.labels]), None)
+
+
+_FIELD_NAMES = set(JourneyDetails.model_fields) | set(IntentUpdate.model_fields)
+
+
+def _real_requests(items: list[str]) -> list[str]:
+    """What the passenger asked for that the planner cannot do. A model sometimes lists schema field names here
+    ("journey_date"); those are not requests and must never be shown to the passenger."""
+    return [i for i in items if i and i.strip().lower() not in _FIELD_NAMES and not re.fullmatch(r"[a-z]+(_[a-z]+)+", i.strip())
+            and not (_DETAIL_WORDS.search(i) and not _OUT_OF_SCOPE.search(i))]
+
+
+# A detail the planner does take (passengers, a date or time) is never "unsupported", even if a model lists it there.
+_DETAIL_WORDS = re.compile(r"\b(passengers?|people|persons?|adults?|travell?ers?|tomorrow|today|tonight|morning|evening|"
+                           r"night|\d{1,2}(st|nd|rd|th)?|one|two|three|four|five|six)\b", re.I)
+_OUT_OF_SCOPE = re.compile(r"\b(book|booking|pay|payment|seat|berth|pnr|refund|cancel|tatkal|food|meal)\b", re.I)
+

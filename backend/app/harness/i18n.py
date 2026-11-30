@@ -15,6 +15,7 @@ MESSAGES: dict[str, dict[str, str]] = {
                            "or fastest journey? (Say \"no preference\" to see all options.)",
         "ambiguous_station": "I found more than one match for \"{query}\". Which one do you mean: {options}?",
         "station_not_found": "I couldn't find \"{query}\" in the station list. Available places: {options}.",
+        "station_not_found_india": "I couldn't find a station called \"{query}\". Please say the station name as on the ticket (for example Agra Cantt) or its code (for example AGC).",
         "field_issue": "{message}",
         "recs_ready": "I found {eligible} eligible option(s) out of {considered} in the current data. "
                       "Here are my recommendations — choose one to review it.",
@@ -56,6 +57,7 @@ MESSAGES: dict[str, dict[str, str]] = {
                            "(எல்லா விருப்பங்களையும் பார்க்க \"no preference\" என்று சொல்லுங்கள்.)",
         "ambiguous_station": "\"{query}\" க்கு பல பொருத்தங்கள் உள்ளன. எதைக் குறிப்பிடுகிறீர்கள்: {options}?",
         "station_not_found": "\"{query}\" நிலையப் பட்டியலில் இல்லை. கிடைப்பவை: {options}.",
+        "station_not_found_india": "\"{query}\" என்ற நிலையம் கிடைக்கவில்லை. டிக்கெட்டில் உள்ளபடி நிலையப் பெயரையோ (உதா. Agra Cantt) குறியீட்டையோ (உதா. AGC) சொல்லுங்கள்.",
         "field_issue": "{message}",
         "recs_ready": "தற்போதைய தரவில் {considered} விருப்பங்களில் {eligible} தகுதியானவை. "
                       "என் பரிந்துரைகள் இதோ — ஒன்றைத் தேர்ந்தெடுங்கள்.",

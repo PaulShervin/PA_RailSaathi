@@ -44,9 +44,11 @@ from app.infra.redis import build_redis
 from app.security.tokens import SessionTokenSigner, build_signer
 from app.sessions.redis_store import RedisSessionStore
 from app.sessions.store import InMemorySessionStore, SessionStore
+from app.stations.india_catalogue import IndiaStationCatalogue
 from app.stations.resolver import StationResolver
 from app.voice.interpreter import VoiceInterpreter
 from app.voice.providers.registry import ProviderRegistry, build_speech
+from app.gateway.wiring import build_gateway, with_gateway_chat, with_gateway_intent, with_gateway_voice
 
 log = logging.getLogger("railsaathi")
 
@@ -425,6 +427,13 @@ def prepare_knowledge_db(settings: Settings) -> None:
         log.warning("Could not build the knowledge base (%s)", type(exc).__name__)
 
 
+def build_india_catalogue(settings: Settings, data_status: dict) -> IndiaStationCatalogue | None:
+    """All-India station lookup for live data modes (ALL_INDIA_STATIONS); demo keeps its bundled stations only."""
+    if settings.all_india_stations and data_status.get("active") in ("ntes", "railradar"):
+        return IndiaStationCatalogue()
+    return None
+
+
 def build_container(settings: Settings, clock: Clock | None = None,
                     llm: IntentLLM | None = None, use_configured_llm: bool = True,
                     redis: Redis | None = None, chat_llm: ChatLLM | None = None,
@@ -434,13 +443,14 @@ def build_container(settings: Settings, clock: Clock | None = None,
     redis = redis if redis is not None else build_redis(settings)
     signer = build_signer(settings)
     provider, disruptions, data_status = build_data_sources(settings, redis)
-    resolver = StationResolver(provider)
+    resolver = StationResolver(provider, build_india_catalogue(settings, data_status))
     reason = None
+    gateway = build_gateway(settings) if use_configured_llm else None  # cloud tier (P1); None when not configured
     if llm is None and use_configured_llm:
-        llm, reason = build_llm(settings)
+        llm, reason = with_gateway_intent(gateway, *build_llm(settings), settings)
     chat_reason = None
     if chat_llm is None and use_configured_llm:
-        chat_llm, chat_reason = build_chat_llm(settings)
+        chat_llm, chat_reason = with_gateway_chat(gateway, *build_chat_llm(settings))
     elif chat_llm is None:
         chat_reason = "llm_disabled"
     vision_reason = None
@@ -450,7 +460,7 @@ def build_container(settings: Settings, clock: Clock | None = None,
         vision_reason = "llm_disabled"
     voice_reason = None
     if voice_llm is None and use_configured_llm:
-        voice_llm, voice_reason = build_voice_llm(settings)
+        voice_llm, voice_reason = with_gateway_voice(gateway, *build_voice_llm(settings))
     elif voice_llm is None:
         voice_reason = "llm_disabled"
     voice = VoiceInterpreter(voice_llm, min(settings.voice_deadline_seconds, settings.llm_overall_deadline_seconds),

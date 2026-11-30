@@ -1,5 +1,9 @@
 # Hosted speech gateway (P1): hand-off
 
+> **Implemented.** P1 is now the Cloudflare Workers AI gateway in `railsaathi-gateway/` (Deepgram STT/TTS and Gemini),
+> wired in through `backend/app/gateway/`. Current setup and behaviour: [AI_GATEWAY.md](AI_GATEWAY.md). The contracts below
+> still hold; the "not implemented" notes and the Sarvam/OpenAI examples are historical.
+
 This is the brief for the developer who adds the hosted provider (Sarvam AI, OpenAI or similar, behind your own gateway).
 **P1 is not implemented. Nothing in the repository calls a hosted speech API, and nothing simulates one.** The seams
 below are in place and tested, so P1 is additive: no change to the voice controller, parser, executor or any screen.

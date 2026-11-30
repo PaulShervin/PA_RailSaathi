@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 from app.domain.journey import Place
 from app.providers.base import JourneyProvider
+from app.stations.india_catalogue import IndiaStationCatalogue
 
 _NOISE = re.compile(r"\b(railway|station|junction|jn|rly)\b")
 
@@ -34,7 +35,9 @@ class TextMatch:
 
 
 class StationResolver:
-    def __init__(self, provider: JourneyProvider) -> None:
+    def __init__(self, provider: JourneyProvider, india: IndiaStationCatalogue | None = None) -> None:
+        """`india`: optional all-India index, consulted only for names the curated catalogue does not know."""
+        self._india = india
         self._aliases: dict[str, Place] = {}
         for city in provider.cities():
             place = Place(id=city.id, label=city.label, kind="city", station_codes=city.stations)
@@ -50,8 +53,16 @@ class StationResolver:
         # Longest aliases first so "chennai central" wins over "chennai".
         self._ordered = sorted(self._aliases, key=len, reverse=True)
 
+    @property
+    def all_india(self) -> bool:
+        """True when any station in India can be resolved (not only the curated list)."""
+        return self._india is not None
+
     def place_by_id(self, place_id: str) -> Place | None:
-        return self._by_id.get(place_id)
+        place = self._by_id.get(place_id)
+        if place is None and self._india is not None:
+            place = self._india.place(place_id)
+        return place
 
     def all_places(self) -> list[Place]:
         return sorted(self._by_id.values(), key=lambda p: (p.kind, p.label))
@@ -64,9 +75,15 @@ class StationResolver:
             return Resolution(status="resolved", query=query, place=self._aliases[q])
         if q.upper() in self._by_id:
             return Resolution(status="resolved", query=query, place=self._by_id[q.upper()])
+        if self._india is not None:  # all-India: exact code, exact name or a unique town name resolves
+            status, places = self._india.lookup(query)
+            if status == "resolved":
+                return Resolution(status="resolved", query=query, place=places[0])
         candidates = self._fuzzy_candidates(q)
         if candidates:
             return Resolution(status="ambiguous", query=query, candidates=candidates)
+        if self._india is not None and status == "ambiguous":
+            return Resolution(status="ambiguous", query=query, candidates=places)
         return Resolution(status="not_found", query=query)
 
     def _fuzzy_candidates(self, q: str) -> list[Place]:

@@ -14,6 +14,14 @@ _ORIGIN_AFTER = re.compile(r"^\s*(இலிருந்து|லிருந்
 _DEST_AFTER = re.compile(r"^\s*(க்கு|கு|ukku|ku|kku)\b|^(க்கு|கு|வுக்கு|யுக்கு)")
 _RAW_FROM = re.compile(r"\bfrom\s+([A-Z][a-zA-Z]{2,})")
 _RAW_TO = re.compile(r"\b(?:to|reach)\s+([A-Z][a-zA-Z]{2,})")
+# Words that end a place name around "to" ("... to jaipur on friday", "i want to go from ...").
+_ROUTE_STOP = {
+    "from", "i", "we", "want", "wants", "need", "go", "going", "travel", "travelling", "traveling", "train", "trains",
+    "ticket", "tickets", "a", "an", "the", "me", "my", "us", "please", "book", "find", "show", "get", "take", "and", "or",
+    "on", "by", "at", "for", "in", "before", "after", "with", "via", "tomorrow", "today", "tonight", "next", "this",
+    "morning", "evening", "night", "afternoon", "passenger", "passengers", "people", "persons", "adults", "adult",
+    "is", "are", "be", "reach", "have", "like", "would", "should", "can", "could", "there", "back", "return", "ok", "to",
+}
 _BARE_NUMBER = re.compile(r"^\s*" + P._NUM + r"\s*(?:passengers?|people|persons?|of us)?\s*[.!]?\s*$")
 _SELECT_WORDS = {"first": "1", "second": "2", "third": "3", "cheapest": "lowest_cost", "lowest": "lowest_cost",
                  "fastest": "fastest", "quickest": "fastest", "best": "best_overall"}
@@ -74,7 +82,48 @@ class RuleBasedExtractor:
             m = rx.search(text)
             if key not in out and m and m[1].lower() not in P.STOP_WORDS and m[1].lower() not in known:
                 out[key] = m[1]
+        if "origin_text" not in out or "destination_text" not in out:
+            origin, dest = self._route_places(t)
+            if origin and "origin_text" not in out and origin not in known:
+                out["origin_text"] = origin
+            if dest and "destination_text" not in out and dest not in known:
+                out["destination_text"] = dest
         return out
+
+    def _route_places(self, t: str) -> tuple[str | None, str | None]:
+        """"varanasi to new delhi tomorrow", "from agra cantt to jaipur", "going to pune from mumbai": the words after
+        "from" / around "to", any case, up to three words each, accepted only when they name a station the resolver
+        knows (so ordinary words never become places)."""
+        words = re.sub(r"[^\w\s]", " , ", t).split()
+        origin = dest = None
+
+        def phrase(seq: list[str]) -> list[str]:
+            out = []
+            for w in seq:
+                if w in _ROUTE_STOP or w == "," or w.isdigit() or w in P.NUMBER_WORDS:
+                    break
+                out.append(w)
+            return out
+
+        for i, w in enumerate(words):
+            if w == "from" and origin is None:
+                origin = self._known_phrase(phrase(words[i + 1:])[:3], from_end=False)
+            elif w == "to":
+                if dest is None:
+                    dest = self._known_phrase(phrase(words[i + 1:])[:3], from_end=False)
+                if origin is None and dest is not None:
+                    origin = self._known_phrase(list(reversed(phrase(list(reversed(words[:i])))))[-3:], from_end=True)
+        return origin, dest
+
+    def _known_phrase(self, words: list[str], from_end: bool) -> str | None:
+        for n in range(len(words), 0, -1):
+            phrase = " ".join(words[-n:] if from_end else words[:n])
+            if len(phrase) < 3 or phrase in P.STOP_WORDS:
+                continue
+            status = self._resolver.resolve(phrase).status
+            if status == "resolved" or (status == "ambiguous" and len(phrase) >= 4):
+                return phrase
+        return None
 
     def _dates_times(self, t: str) -> dict:
         out: dict = {}

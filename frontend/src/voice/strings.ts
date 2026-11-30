@@ -50,6 +50,9 @@ const EN = {
   sttFailed: 'Sorry, I could not process that. Please say it again.',
   sttSwitched: 'Speech recognition on the server is not working, so I switched to your browser. Please say that again.',
   sttNone: 'Speech recognition is not available right now. You can type instead.',
+  planBrief: 'Your recommended plan: {train}, from {from} at {time}, reaching {to} at {arrival}, {duration}. {fare}. Say select the first to choose it, or ask for the cheapest.',
+  searching: 'Searching trains now.',
+  needMore: 'Before I search, I need a little more. {question}',
 } as const
 
 const TA: Record<keyof typeof EN, unknown> = {
@@ -96,6 +99,9 @@ const TA: Record<keyof typeof EN, unknown> = {
   sttFailed: 'மன்னிக்கவும், அதைச் செயல்படுத்த முடியவில்லை. மீண்டும் சொல்லுங்கள்.',
   sttSwitched: 'சேவையகக் குரல் அறிதல் வேலை செய்யவில்லை, எனவே உலாவிக்கு மாறினேன். மீண்டும் சொல்லுங்கள்.',
   sttNone: 'குரல் அறிதல் இப்போது கிடைக்கவில்லை. தட்டச்சு செய்யலாம்.',
+  planBrief: 'பரிந்துரைக்கப்பட்ட பயணம்: {train}, {from} இலிருந்து {time} மணிக்கு, {to} {arrival} மணிக்கு, {duration}. {fare}. தேர்ந்தெடுக்க முதலாவதைத் தேர்ந்தெடு என்று சொல்லுங்கள்.',
+  searching: 'ரயில்களைத் தேடுகிறேன்.',
+  needMore: 'தேடுவதற்கு முன் இன்னும் கொஞ்சம் தேவை. {question}',
 }
 
 export type VoiceKey = Exclude<keyof typeof EN, 'screen'>

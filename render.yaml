@@ -1,0 +1,29 @@
+# Render blueprint: one free Docker web service built from ./Dockerfile (UI + API in one container).
+# Free instances sleep after ~15 min idle (cold start ~30-60 s) and keep sessions in memory only.
+services:
+  - type: web
+    name: railsaathi
+    runtime: docker
+    plan: free
+    branch: feat/ai-gateway
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: RAILWAY_DATA_MODE
+        value: ntes
+      - key: ALL_INDIA_STATIONS
+        value: "true"
+      - key: AI_GATEWAY_ENABLED
+        value: "true"
+      - key: AI_GATEWAY_URL
+        value: https://railsaathi-ai-gateway.aman705749.workers.dev
+      # Optional: set in the Render dashboard. Without it the gateway runs in rate-limited guest mode.
+      - key: AI_GATEWAY_TOKEN
+        sync: false
+      # Render generates a stable random value; never commit one.
+      - key: SESSION_SIGNING_KEY
+        generateValue: true

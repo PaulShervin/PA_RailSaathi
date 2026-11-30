@@ -50,3 +50,43 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .animate-wave { animation: none; }
 }
+
+/* ---- Phone frame (mobile/PhoneFrame.tsx) ---------------------------------------------------------------------
+   Phone: the app fills the screen (100dvh) and only the middle of each screen scrolls.
+   Wider screens: the app sits in a phone-shaped device, centred; the device screen is the containing block for
+   fixed-position children (voice dock, dialogs) thanks to the transform. */
+.phone-stage { height: 100vh; height: 100dvh; width: 100%; overflow: hidden; }
+.phone-device { height: 100%; width: 100%; }
+.phone-screen { position: relative; height: 100%; width: 100%; display: flex; flex-direction: column; overflow: hidden; background: #fff; }
+.phone-app { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.phone-status, .phone-home-indicator { display: none; }
+
+@media (min-width: 640px) {
+  .phone-stage {
+    height: auto; min-height: 100vh; min-height: 100dvh; overflow: auto;
+    display: grid; place-items: center; padding: 24px 16px;
+    background: radial-gradient(circle at 20% 10%, #dbe6ff 0, transparent 45%), radial-gradient(circle at 85% 90%, #e3f4ec 0, transparent 40%), #eef1f7;
+  }
+  .phone-device {
+    position: relative; width: 402px; height: min(874px, calc(100dvh - 48px)); min-height: 560px;
+    padding: 12px; border-radius: 58px; background: linear-gradient(145deg, #2a3142, #0b0f19);
+    box-shadow: 0 0 0 2px #3b4457, 0 30px 60px -12px rgba(15, 31, 69, 0.45), 0 18px 36px -18px rgba(0, 0, 0, 0.5);
+  }
+  /* side buttons */
+  .phone-device::before, .phone-device::after { content: ''; position: absolute; width: 4px; border-radius: 2px; background: #2a3142; }
+  .phone-device::before { left: -4px; top: 150px; height: 64px; box-shadow: 0 84px 0 #2a3142; }
+  .phone-device::after { right: -4px; top: 190px; height: 96px; }
+  .phone-screen { border-radius: 46px; transform: translateZ(0); }
+  .phone-status {
+    display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; height: 46px; padding: 0 28px 0 34px;
+    font-size: 14px; font-weight: 700; color: #0f1f45; position: relative; z-index: 60; background: #fff;
+  }
+  .phone-status-icons { display: flex; align-items: center; gap: 6px; }
+  .phone-island { position: absolute; left: 50%; top: 11px; width: 118px; height: 32px; transform: translateX(-50%); border-radius: 20px; background: #05070d; }
+  .phone-battery { display: inline-block; position: relative; width: 25px; height: 12px; border: 1.5px solid currentColor; border-radius: 4px; opacity: 0.9; }
+  .phone-battery > span { position: absolute; inset: 1.5px; right: 6px; border-radius: 2px; background: currentColor; }
+  .phone-battery::after { content: ''; position: absolute; right: -4px; top: 3px; width: 2px; height: 4px; border-radius: 1px; background: currentColor; }
+  .phone-app { margin-bottom: 22px; } /* room for the home indicator below the bottom bar */
+  .phone-screen::after { content: ''; position: absolute; inset: auto 0 0 0; height: 22px; background: #fff; z-index: 50; }
+  .phone-home-indicator { display: block; position: absolute; left: 50%; bottom: 7px; z-index: 60; width: 134px; height: 5px; transform: translateX(-50%); border-radius: 3px; background: #0f1f45; opacity: 0.85; pointer-events: none; }
+}

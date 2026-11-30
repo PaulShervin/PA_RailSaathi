@@ -311,7 +311,7 @@ fall back in order and a provider that fails three times in a row is skipped for
 `GET /api/voice/providers`: `{"stt": {"order": ["gateway", "local", "browser"], "providers": [{"id", "kind": "server" |
 "client", "configured", "ready", "reason": string | null, "detail"?}]}, "tts": {...}}`. `local` is `ready: false` with a
 `reason` (`model_not_found`, `model_load_failed`, `package_missing`, `engine_not_found`, `disabled`, `temporarily_paused`)
-when it cannot serve; `gateway` is `configured: false`, `reason: "not_implemented"`.
+when it cannot serve; `gateway` is `configured: false`, `reason: "not_configured"` until `AI_GATEWAY_URL` is set (see AI_GATEWAY.md).
 
 `POST /api/voice/transcribe` (multipart): `audio` (file; whatever container the browser's `MediaRecorder` produces:
 webm/opus, ogg/opus, mp4/aac or wav; at most `VOICE_STT_MAX_BYTES` = 2 MB and `VOICE_STT_MAX_SECONDS` = 30 s) and

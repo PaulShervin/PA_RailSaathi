@@ -12,6 +12,7 @@ import type { BridgeResult, VoiceBridge } from './bridge'
 import type { Criterion, VoiceAction, VoiceIntent } from './intents'
 import { numberIn } from './parser'
 import { say, screenName } from './strings'
+import { canSelect, isSearchCommand } from './planBrief'
 import { briefly } from './useScreenVoice'
 
 export interface ExecDeps {
@@ -95,6 +96,24 @@ const planJourney: Handler = async (a, d) => {
   const deps = d()
   const { planner, lang, bridge } = deps
   await openScreen(deps, 'plan')
+  // "Search trains": run the search with the details already collected (they live in the backend session).
+  if (isSearchCommand(a.text)) {
+    if (canSelect(planner.state)) {
+      await openScreen(deps, 'options')
+      return done(summariseOptions(lang, planner.state as SessionState))
+    }
+    if (planner.state && planner.state.missing_fields.length === 0) {
+      const searched = await planner.recommend(a.text)
+      const r = planner.latest()
+      if (!searched || !r) return done(say(lang, 'planFailed', { message: planner.errorMessage(planner.latestError()) }), false)
+      bridge.patch({ pendingClarification: r.state.pending_question })
+      if (canSelect(r.state)) {
+        await openScreen(deps, 'options')
+        return done(summariseOptions(lang, r.state))
+      }
+      return done(r.assistant_message || say(lang, 'noFeasible', { message: '' }), r.state.status !== 'no_feasible_options')
+    }
+  }
   const ok = await planner.send(a.text)
   const res = planner.latest()
   if (!ok || !res) return done(say(lang, 'planFailed', { message: planner.errorMessage(planner.latestError()) }), false)
@@ -108,27 +127,29 @@ const planJourney: Handler = async (a, d) => {
   return done(res.assistant_message) // a clarification question or the planner's own reply
 }
 
-const selectOption: Handler = async (a, d) => {
+const selectOption: Handler = async (a, d, signal) => {
   const deps = d()
   const { planner, lang, bridge } = deps
+  // No open list to choose from (still collecting details, or already confirmed): the planner handles the sentence.
+  if (!canSelect(planner.state)) return planJourney(a, d, signal)
   const recs = planner.state?.recommendations?.recommendations ?? []
   if (recs.length === 0) return done(say(lang, 'noOptions'), false)
   const idx = a.parameters.index as number | undefined
   const pick = idx !== undefined ? recs[idx - 1] : pickByCriterion(recs, a.parameters.criterion as Criterion)
   if (!pick) return done(say(lang, 'noSuchOption', { n: recs.length }), false)
   await openScreen(deps, 'options')
-  const ok = await planner.select(pick.option.option_id)
+  const ok = await planner.select(pick.option.option_id, a.text)
   if (!ok) return done(say(lang, 'planFailed', { message: planner.errorMessage(planner.latestError()) }), false)
   bridge.patch({ pendingConfirmation: { kind: 'confirm_journey', optionId: pick.option.option_id } })
   return done(say(lang, 'selected', { train: trainLabel(pick), time: formatTime(pick.option.departure), fare: fareText(lang, pick) }))
 }
 
-const confirmJourney: Handler = async (_a, d) => {
+const confirmJourney: Handler = async (a, d) => {
   const deps = d()
   const { planner, lang, bridge } = deps
   const optionId = bridge.ctx.pendingConfirmation?.kind === 'confirm_journey' ? bridge.ctx.pendingConfirmation.optionId : planner.state?.selected_option_id
   if (!optionId) return done(say(lang, 'nothingToConfirm'), false)
-  const ok = await planner.confirm(optionId)
+  const ok = await planner.confirm(optionId, a.text)
   bridge.patch({ pendingConfirmation: null })
   const s = planner.latest()?.state ?? null
   const rec = ok ? confirmed(s) : null

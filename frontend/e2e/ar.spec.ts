@@ -66,14 +66,17 @@ test('camera guidance: consent, a fix from the fake camera, the arrow, and back 
   expect(uploads[0].contentType).toContain('multipart/form-data')
   expect(uploads[0].hasJpeg).toBe(true)
   expect(uploads[0].size).toBeLessThan(1_500_000)
-  // The frame was not kept anywhere in the page's storage: only the planner's per-tab session entry exists.
+  // The frame was not kept anywhere in the page's storage: only the planner's per-tab session entry and its chat
+  // history (text only) exist, and the chat history holds no image data.
   const stored = await page.evaluate(() => ({
     local: localStorage.length,
     session: Object.keys(sessionStorage).map((k) => [k, (sessionStorage.getItem(k) ?? '').length] as const),
+    chat: sessionStorage.getItem('railsaathi.chat.v1') ?? '',
   }))
   expect(stored.local).toBe(0)
-  expect(stored.session.map(([k]) => k).filter((k) => k !== 'railsaathi.session.v1')).toEqual([])
+  expect(stored.session.map(([k]) => k).filter((k) => k !== 'railsaathi.session.v1' && k !== 'railsaathi.chat.v1')).toEqual([])
   expect(stored.session.every(([, size]) => size < 2_000)).toBe(true)
+  expect(stored.chat).not.toMatch(/data:image|base64|jpeg/i)
 
   await page.getByRole('button', { name: 'Exit camera and show steps' }).click()
   await expect(page.getByRole('tab', { name: 'Steps' })).toHaveAttribute('aria-selected', 'true')

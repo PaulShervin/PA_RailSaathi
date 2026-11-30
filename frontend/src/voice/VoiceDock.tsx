@@ -12,9 +12,9 @@ const LABELS: Record<Language, Record<VoicePhase | 'paused' | 'transcribing', st
   en: { idle: 'Voice off', listening: 'Listening', understanding: 'Understanding', processing: 'Working on it', speaking: 'Speaking', error: 'Voice problem', paused: 'Paused: say resume', transcribing: 'Transcribing' },
   ta: { idle: 'குரல் நிறுத்தம்', listening: 'கேட்கிறேன்', understanding: 'புரிந்துகொள்கிறேன்', processing: 'செய்கிறேன்', speaking: 'பேசுகிறேன்', error: 'குரல் சிக்கல்', paused: 'இடைநிறுத்தம்: தொடர என்று சொல்லுங்கள்', transcribing: 'எழுத்தாக்குகிறேன்' },
 }
-const UI: Record<Language, { start: string; end: string; stop: string; lang: string; unsupported: string; engines: string }> = {
-  en: { start: 'Start voice control', end: 'End voice control', stop: 'Stop speaking', lang: 'Speak in', unsupported: 'This browser cannot listen. You can type instead.', engines: 'Listening / speaking' },
-  ta: { start: 'குரல் கட்டுப்பாட்டைத் தொடங்கு', end: 'குரல் கட்டுப்பாட்டை முடி', stop: 'பேசுவதை நிறுத்து', lang: 'மொழி', unsupported: 'இந்த உலாவியால் கேட்க முடியாது. தட்டச்சு செய்யலாம்.', engines: 'கேட்க / பேச' },
+const UI: Record<Language, { start: string; end: string; stop: string; lang: string; unsupported: string; engines: string; brief: string }> = {
+  en: { start: 'Start voice control', end: 'End voice control', stop: 'Stop speaking', lang: 'Speak in', unsupported: 'This browser cannot listen. You can type instead.', engines: 'Listening / speaking', brief: 'Speak plan summary' },
+  ta: { start: 'குரல் கட்டுப்பாட்டைத் தொடங்கு', end: 'குரல் கட்டுப்பாட்டை முடி', stop: 'பேசுவதை நிறுத்து', lang: 'மொழி', unsupported: 'இந்த உலாவியால் கேட்க முடியாது. தட்டச்சு செய்யலாம்.', engines: 'கேட்க / பேச', brief: 'பயணச் சுருக்கத்தைப் பேசு' },
 }
 const PROVIDER_LABEL: Record<Language, Record<string, string>> = {
   en: { local: 'server', browser: 'browser', gateway: 'gateway' },
@@ -63,6 +63,13 @@ export function VoiceDock() {
               </p>
             )}
             {voice.error && <p role="alert" className="mt-1 text-xs text-red-900">{say(lang, errorKey)}</p>}
+            {voice.active && (
+              <label className="mt-2 flex min-h-11 items-center gap-2 text-[11px] text-ink-700">
+                <input type="checkbox" checked={voice.briefOn} onChange={(e) => voice.setBriefOn(e.target.checked)} data-testid="voice-brief-toggle"
+                  className="h-4 w-4 rounded border-ink-300 text-brand-600 focus:ring-brand-600/30" />
+                {ui.brief}
+              </label>
+            )}
             {voice.supported && (
               <label className="mt-2 flex items-center gap-2 text-[11px] text-ink-500">
                 {ui.lang}

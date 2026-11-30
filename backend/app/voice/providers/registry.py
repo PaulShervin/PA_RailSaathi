@@ -7,9 +7,8 @@ the server only reports it and the page uses it when no server provider answered
 A provider that fails three times in a row (unavailable, timeout, crash) is skipped for 60 seconds, so a broken
 provider is not retried on every utterance. Silence, invalid audio and a busy queue are not failures.
 
-To plug in the hosted gateway (P1): build an `SttProvider` / `TtsProvider` whose `id` is "gateway" and call
-`registry.register_stt(...)` / `registry.register_tts(...)` where `build_speech` is called. Nothing else changes.
-See `gateway/README.md` and `docs/VOICE_GATEWAY_HANDOFF.md`.
+The cloud gateway (P1) registers its "gateway" providers in `build_speech` through `app.gateway.wiring` when
+AI_GATEWAY_URL is configured. See `gateway/README.md` and `docs/AI_GATEWAY.md`.
 """
 
 import logging
@@ -117,7 +116,7 @@ class ProviderRegistry:
                     info = ProviderInfo(info.id, info.kind, info.configured, False, paused, info.detail)
                 rows.append(info.as_dict())
             elif pid == "gateway":
-                rows.append(ProviderInfo("gateway", "server", False, False, "not_implemented").as_dict())
+                rows.append(ProviderInfo("gateway", "server", False, False, "not_configured").as_dict())
             else:
                 rows.append(ProviderInfo(pid, "server", False, False, "disabled").as_dict())
         return {"order": list(order), "providers": rows}
@@ -184,5 +183,8 @@ def build_speech(settings: Settings) -> ProviderRegistry:
 
         registry.register_stt(LocalWhisperStt(settings))
         registry.register_tts(EspeakTts(settings))
-    # P1: the hosted gateway registers itself here (see gateway/README.md). It is deliberately not implemented.
+    # P1: the cloud AI gateway (Deepgram via railsaathi-gateway/), registered only when AI_GATEWAY_URL is valid.
+    from app.gateway.wiring import register_gateway_speech
+
+    register_gateway_speech(settings, registry)
     return registry

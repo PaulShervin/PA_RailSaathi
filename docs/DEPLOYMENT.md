@@ -234,3 +234,31 @@ curl -fsS http://127.0.0.1:8082/api/health
 Day-two operations are in [RUNBOOK.md](RUNBOOK.md): the production checklist, health and logs, the Cloud
 Monitoring alerts (`infra/monitoring/`), rollback, the staging load test (`loadtest/k6/`), capacity tuning and
 routine tasks. The threat-model checklist and its open risks are in [SECURITY.md](SECURITY.md).
+
+## Run with Docker (no setup)
+
+The root `Dockerfile` packs the UI and the API into one image (nginx on `$PORT` serves the Vite build and proxies
+`/api` to uvicorn on 127.0.0.1:8000; non-root, healthcheck on `/api/health`):
+
+```bash
+docker build -t railsaathi .
+docker run -p 8080:8080 railsaathi      # open http://localhost:8080
+```
+
+Defaults: `APP_ENV=production`, live NTES data (`RAILWAY_DATA_MODE=ntes`, no key), `ALL_INDIA_STATIONS=true`,
+in-memory sessions, browser speech (local Whisper/eSpeak are not in this image), and the cloud AI gateway on in
+rate-limited guest mode. `SESSION_SIGNING_KEY` is generated at container start if unset. No secret is in the image.
+Optional runtime variables: `AI_GATEWAY_TOKEN` (higher gateway limits), `SESSION_SIGNING_KEY`, `RAILRADAR_API_KEY`,
+`PORT`. `docker compose up --build` is unchanged (separate backend + nginx containers, demo data).
+
+## Deploy on Render (free plan)
+
+`render.yaml` at the repo root is a blueprint for one Docker web service on the free plan, built from the root
+`Dockerfile` on branch `feat/ai-gateway` (change `branch:` when merged).
+
+1. Push the branch, then in Render: New > Blueprint > pick the repository. Render reads `render.yaml`.
+2. Optional: set `AI_GATEWAY_TOKEN` in the service's Environment tab (declared `sync: false`, so Render asks for it).
+3. Health check is `/api/health`. The URL is `https://railsaathi.onrender.com` (or the name Render assigns).
+
+Free-plan limits: the instance sleeps after about 15 minutes idle (first request then takes 30-60 s), has 512 MB RAM,
+and keeps planner sessions in memory only (a restart drops them). Live NTES data is unofficial and can be flaky.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { ChatMessage } from '../../hooks/usePlanner'
+import { useVoiceOptional } from '../../voice/VoiceProvider'
 import { useApp } from '../PlannerContext'
 import { VOICE_ART } from '../voiceAssets'
 import { Picture } from './VoiceHero'
@@ -47,11 +48,14 @@ function Typing({ label }: { label: string }) {
 /** ChatGPT-style thread: assistant on the left with the robot avatar, user on the right, typing dots while waiting. */
 export function ChatThread({ messages, loading, children }: { messages: ChatMessage[]; loading: boolean; children?: ReactNode }) {
   const { m } = useApp()
+  const voice = useVoiceOptional()
   const endRef = useRef<HTMLDivElement>(null)
+  // The passenger's words while they are still speaking (voice conversation), before the turn is sent.
+  const live = voice?.active && !loading ? (voice.interim && voice.transcript ? voice.transcript : voice.transcribing ? '…' : '') : ''
 
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' })
-  }, [messages.length, loading])
+  }, [messages.length, loading, live])
 
   return (
     <section data-testid="chat-thread" className="flex-1 px-4 pb-4 pt-3">
@@ -59,6 +63,11 @@ export function ChatThread({ messages, loading, children }: { messages: ChatMess
       <div role="log" aria-live="polite" aria-label={m.plan.conversation}>
         <ol className="space-y-3">
           {messages.map((msg) => <Bubble key={msg.id} msg={msg} />)}
+          {live && (
+            <li data-testid="bubble-live" className="flex items-start justify-end gap-2" aria-hidden="true">
+              <p className="max-w-[82%] rounded-2xl rounded-br-md border border-dashed border-brand-400 bg-brand-50 px-4 py-2.5 text-sm italic text-brand-800">{live}</p>
+            </li>
+          )}
           {loading && <Typing label={m.plan.typing} />}
         </ol>
       </div>

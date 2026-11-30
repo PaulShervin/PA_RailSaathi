@@ -1,0 +1,56 @@
+# Root build context for ./Dockerfile. Anything that could hold a secret or bloat the context stays out.
+.git
+.github
+.gitignore
+.gitattributes
+.claude
+.vscode
+.idea
+.DS_Store
+
+# Secrets (every spelling; only the example file is allowed in)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/.dev.vars
+**/.dev.vars.*
+**/*.pem
+**/*.key
+**/secrets*
+railsaathi-gateway/
+
+# Dependencies and build outputs (rebuilt inside the image)
+**/node_modules
+**/dist
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/.coverage
+**/htmlcov
+**/coverage
+**/playwright-report
+**/test-results
+**/e2e-results
+frontend/e2e-dist
+
+# Not needed at runtime
+infra
+loadtest
+docs
+*.md
+backend/tests
+backend/scripts
+frontend/e2e
+backend/data/knowledge/*.db
+backend/data/knowledge/*.db-*
+backend/data/ml/observations
+run.py
+run_backend.py
+docker-compose.yml
+render.yaml

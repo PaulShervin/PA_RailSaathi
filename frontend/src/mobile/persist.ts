@@ -45,3 +45,42 @@ export function saveState(patch: Partial<StoredState>): void {
     // storage unavailable: nothing is persisted, the app keeps working in memory
   }
 }
+
+// ---- Chat history of the current planning session (same tab, same rules) ------------------------------------------
+// The planner chat (typed and spoken turns) is kept per session so moving between screens or reloading the tab shows
+// the whole conversation again. Only the last MAX_MESSAGES are kept; the backend session stays the source of truth.
+const CHAT_KEY = 'railsaathi.chat.v1'
+const MAX_MESSAGES = 80
+
+export interface StoredMessage {
+  id: number
+  role: 'user' | 'assistant' | 'system'
+  text: string
+  greeting?: Language
+}
+
+const isMessage = (m: unknown): m is StoredMessage => {
+  const v = m as StoredMessage
+  return Boolean(v) && typeof v.id === 'number' && typeof v.text === 'string' && ['user', 'assistant', 'system'].includes(v.role)
+}
+
+export function loadMessages(sessionId: string): StoredMessage[] {
+  try {
+    const raw = window.sessionStorage.getItem(CHAT_KEY)
+    if (!raw) return []
+    const v = JSON.parse(raw) as { sessionId?: unknown; messages?: unknown }
+    if (v.sessionId !== sessionId || !Array.isArray(v.messages)) return []
+    return v.messages.filter(isMessage).map((m) => ({ id: m.id, role: m.role, text: m.text, ...(isLanguage(m.greeting) ? { greeting: m.greeting } : {}) }))
+  } catch {
+    return []
+  }
+}
+
+export function saveMessages(sessionId: string, messages: StoredMessage[]): void {
+  try {
+    if (!sessionId) return
+    window.sessionStorage.setItem(CHAT_KEY, JSON.stringify({ sessionId, messages: messages.slice(-MAX_MESSAGES) }))
+  } catch {
+    // storage unavailable or full: the conversation stays in memory only
+  }
+}

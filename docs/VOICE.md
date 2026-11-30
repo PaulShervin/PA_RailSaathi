@@ -12,11 +12,11 @@ automatically. Typing on every screen is the last fallback.
 
 | Priority | Provider | Listening (STT) | Speaking (TTS) | Needs |
 |---|---|---|---|---|
-| P1 | `gateway` (hosted Sarvam / OpenAI) | **not implemented**: reserved, reported as `not_implemented` | same | [VOICE_GATEWAY_HANDOFF.md](VOICE_GATEWAY_HANDOFF.md) |
+| P1 | `gateway` (cloud AI gateway, Cloudflare Worker) | **Deepgram Nova-3 Multilingual** | **Deepgram Flux TTS** (English, Hindi; Tamil when the account has the voice) | `AI_GATEWAY_URL` (optional): [AI_GATEWAY.md](AI_GATEWAY.md) |
 | P2 | `local` | **Faster Whisper `base`**, INT8, CPU, on the backend | **eSpeak NG** on the backend (English, Hindi, Tamil) | nothing: no key, no GPU, no network at run time |
 | P3 | `browser` | Web Speech API `SpeechRecognition` (Chrome, Edge, Safari) | `speechSynthesis` | a supporting browser |
 
-Order now: **listening `local` -> `browser`**; **speaking `browser` -> `local`** (the browser voice is far better than eSpeak
+Order now: **listening `gateway` -> `local` -> `browser`**; **speaking `gateway` -> `local` (server side) -> `browser`** when the gateway is configured; without it, listening `local` -> `browser` and speaking `browser` -> `local` (the browser voice is far better than eSpeak
 when the device has one for the language, and the local engine covers the languages it lacks, typically Tamil). Change
 either with `VOICE_STT_ORDER` / `VOICE_TTS_ORDER` (for example `VOICE_TTS_ORDER=gateway,local,browser`). Which provider is
 active is shown in the voice panel ("Listening / speaking: server / browser") and returned by `GET /api/voice/providers`.
@@ -66,7 +66,7 @@ the conversation.
 | `levelMeter.ts` | The real microphone level (an `AnalyserNode` on the same microphone), not an animation |
 
 Backend: `POST /api/voice/interpret` ([API.md](API.md)) classifies an utterance into one allowlisted intent with the
-existing LLM chain. It never produces railway facts; every fact spoken comes from the existing endpoints.
+cloud gateway first, then the existing LLM chain ([AI_GATEWAY.md](AI_GATEWAY.md)). It never produces railway facts; every fact spoken comes from the existing endpoints.
 
 ### How an utterance is handled
 
@@ -87,6 +87,24 @@ Planner state stays in the backend session (journey, recommendations, selected a
 confirmation, the pending clarification, the last spoken reply (for "repeat") and the last executed action. "Will my
 train be late?" after confirming uses the confirmed train; "how do I reach my platform?" asks only for the platform,
 because no data source has it.
+
+## Voice and the planner chat
+
+- **Every planning turn is in the chat.** A spoken request goes to the same planner session as typed text
+  (`planner.send`), so the passenger's words and the planner's reply appear as chat bubbles on the Plan screen while
+  the conversation goes on; spoken choices ("the second one", "yes, confirm") and "search trains" add the passenger's
+  turn too. While the passenger is still speaking, a dashed "live" bubble shows the words heard so far.
+- **Saved as it goes.** The collected details live in the backend session; the chat (typed and spoken turns) is kept
+  per tab in `sessionStorage` (`railsaathi.chat.v1`, last 80 messages), so changing screens or reloading shows the
+  whole conversation. Saying "search trains" runs the search with what was collected (or asks for what is missing).
+- **Planning sentences are never option picks.** "I want a train from Chennai to Bangalore, one passenger" is sent
+  to the planner even while options are shown; only short choices ("the second one", "option 3", "the cheapest")
+  select, and only while the planner is presenting options (`voice/planBrief.ts` `canSelect`). A route sentence
+  ("trains from Agra to Jaipur") is planning, not a departure board.
+- **Plan brief, on any screen.** When fresh recommendations arrive while voice is on (from speech, typing or a
+  button), the assistant speaks a short brief of the top plan, even if the passenger has moved to another screen.
+  The "Speak plan summary" switch in the voice dock turns it off (remembered per browser); the microphone button
+  ends voice entirely.
 
 ## Supported voice actions
 

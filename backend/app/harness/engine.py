@@ -84,6 +84,8 @@ class WorkflowEngine:
         if issue.code == "ambiguous_station":
             options = ", ".join(f"{i + 1}) {c}" for i, c in enumerate(issue.candidates))
             return msg(lang, "ambiguous_station", query=issue.message.split('"')[1], options=options)
+        if issue.code == "station_not_found" and self.resolver.all_india:
+            return msg(lang, "station_not_found_india", query=issue.message.split('"')[1])
         if issue.code == "station_not_found":
             cities = ", ".join(sorted({p.label for p in self.resolver.all_places() if p.kind == "city"}))
             return msg(lang, "station_not_found", query=issue.message.split('"')[1], options=cities)

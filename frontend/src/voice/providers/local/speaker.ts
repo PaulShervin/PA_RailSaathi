@@ -13,7 +13,9 @@ export const ttsLanguage = (locale: string): 'en' | 'ta' | 'hi' => {
 }
 
 /** The server accepts 500 characters; stay well inside so a long word never makes a request fail. */
-const CHUNK_CHARS = 240
+// Small pieces: a cloud voice renders a whole piece before it is sent (several seconds for a long one), and the next
+// piece is fetched while this one plays.
+const CHUNK_CHARS = 120
 
 /** Joins sentence chunks into requests of at most `max` characters: fewer round trips, same words, same order. */
 export function packChunks(chunks: string[], max: number): string[] {
@@ -70,7 +72,10 @@ export class LocalSpeaker implements SpeechOutput {
   async speak(text: string, locale: string, onStart?: () => void): Promise<SpeakOutcome> {
     this.cancel()
     const mine = this.token
-    const chunks = packChunks(chunkText(text, CHUNK_CHARS), CHUNK_CHARS)
+    // The first request is only the first sentence, so speech starts quickly; the rest are packed and fetched while the
+    // previous piece plays (cloud voices take seconds per sentence; a long single request would time out).
+    const pieces = chunkText(text, CHUNK_CHARS)
+    const chunks = pieces.length > 1 ? [pieces[0], ...packChunks(pieces.slice(1), CHUNK_CHARS)] : pieces
     if (chunks.length === 0) return 'skipped'
     const lang = ttsLanguage(locale)
     const ctl = new AbortController()

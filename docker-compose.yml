@@ -39,8 +39,11 @@ services:
       VOICE_STT_COMPUTE_TYPE: ${VOICE_STT_COMPUTE_TYPE:-int8}
       VOICE_STT_CPU_THREADS: ${VOICE_STT_CPU_THREADS:-4}
       VOICE_TTS_ENGINE: ${VOICE_TTS_ENGINE:-espeak-ng}
-      VOICE_GATEWAY_ENABLED: ${VOICE_GATEWAY_ENABLED:-false}
-      VOICE_GATEWAY_BASE_URL: ${VOICE_GATEWAY_BASE_URL:-}
+      # Cloud AI gateway (optional; empty URL = off). Provider keys live in Cloudflare, never here. docs/AI_GATEWAY.md
+      AI_GATEWAY_ENABLED: ${AI_GATEWAY_ENABLED:-true}
+      AI_GATEWAY_URL: ${AI_GATEWAY_URL:-${VOICE_GATEWAY_BASE_URL:-}}
+      AI_GATEWAY_TOKEN: ${AI_GATEWAY_TOKEN:-}
+      AI_GATEWAY_TIMEOUT_MS: ${AI_GATEWAY_TIMEOUT_MS:-5000}
     expose:
       - "8080"
     # The image's own HEALTHCHECK (GET /api/health) applies; restated so compose owns the timings.

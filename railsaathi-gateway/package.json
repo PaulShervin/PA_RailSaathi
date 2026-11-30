@@ -1,0 +1,24 @@
+{
+  "name": "railsaathi-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RailSaathi AI gateway on Cloudflare Workers (Free plan): Deepgram STT/TTS and Gemini behind three quota-limited endpoints.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:check": "wrangler deploy --dry-run --outdir dist",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261110.1",
+    "@types/node": "24.10.1",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0",
+    "wrangler": "4.160.1"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

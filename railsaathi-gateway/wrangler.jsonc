@@ -1,0 +1,67 @@
+// RailSaathi AI gateway: Cloudflare Workers FREE plan only. Nothing here requires a paid feature.
+// Secrets (never in this file): DEEPGRAM_API_KEY, GEMINI_API_KEY, GATEWAY_TOKENS, optional IP_HASH_SALT, KILL_SWITCH.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "railsaathi-ai-gateway",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-15",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+
+  // One SQLite-backed Durable Object instance holds every quota counter (Free plan: SQLite-backed DOs only).
+  // Counters live in DO storage, so redeploying the Worker never resets them. Never rename the class or delete
+  // the migration: that would create a fresh, empty object and reset the lifetime Deepgram budget.
+  "durable_objects": {
+    "bindings": [{ "name": "QUOTA", "class_name": "QuotaGuard" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["QuotaGuard"] }],
+
+  // Non-secret configuration. Every limit can only be tightened safely; see README "Limits".
+  "vars": {
+    // Guest mode: tokenless callers (the public Docker image) get the tight GUEST_* limits below; trusted callers use a token.
+    "GUEST_MODE": "true",
+    "STT_ENABLED": "true",
+    "LLM_ENABLED": "true",
+    "TTS_ENABLED": "true",
+    "ALLOWED_ORIGINS": "",
+
+    // Deepgram's India API host: about twice as fast from India for both listening and speaking (global, in, eu, au).
+    "DEEPGRAM_REGION": "in",
+    "DEEPGRAM_STT_MODEL": "nova-3",
+    // English uses Aura-2 (2-3x faster than Flux: about 4 s instead of 9.5 s for a 90-character reply). Hindi and Tamil
+    // have no Aura-2 voices, so they stay on Flux and RailSaathi sends them in short sentence-sized pieces.
+    "TTS_VOICES": "{\"en\":\"aura-2-thalia-en\",\"hi\":\"flux-anjali-hi\",\"ta\":\"flux-kavya-ta\"}",
+    "TTS_SPEED_LANGUAGES": "en",
+    "GEMINI_MODEL": "gemini-3.1-flash-lite",
+    "GEMINI_FALLBACK_MODEL": "gemini-3.5-flash-lite",
+    "GEMINI_ALLOWED_MODELS": "gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-3.8-flash",
+    "GEMINI_THINKING_LEVEL": "low",
+
+    "MAX_AUDIO_BYTES": "1000000",
+    "MAX_AUDIO_SECONDS": "20",
+    "STT_MIN_BYTES_PER_SECOND": "2000",
+    "MAX_TTS_CHARS": "500",
+    "MAX_LLM_INPUT_CHARS": "8000",
+    "LLM_MAX_OUTPUT_TOKENS_CAP": "1024",
+
+    "IP_REQUESTS_PER_MINUTE": "15",
+    "TRUSTED_REQUESTS_PER_MINUTE": "60",
+    "GUEST_REQUESTS_PER_MINUTE": "6",
+
+    "DAILY_STT_SECONDS": "3600",
+    "DAILY_TTS_CHARS": "30000",
+    "DAILY_LLM_REQUESTS": "100",
+    "GUEST_DAILY_STT_SECONDS": "600",
+    "GUEST_DAILY_TTS_CHARS": "5000",
+    "GUEST_DAILY_LLM_REQUESTS": "30",
+
+    "DEEPGRAM_CREDIT_LIMIT_USD": "150",
+    "DEEPGRAM_STT_USD_PER_MINUTE": "0.0092",
+    "DEEPGRAM_TTS_USD_PER_1K_CHARS": "0.05",
+
+    "STT_TIMEOUT_MS": "9000",
+    "TTS_TIMEOUT_MS": "12000",
+    "LLM_TIMEOUT_MS": "7000"
+  }
+}

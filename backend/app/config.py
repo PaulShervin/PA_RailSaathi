@@ -116,8 +116,18 @@ class Settings(BaseSettings):
     voice_tts_max_chars: int = Field(default=500, ge=10, le=2000)
     voice_tts_timeout_seconds: float = Field(default=10.0, gt=0)
     voice_tts_cache_entries: int = Field(default=128, ge=0, le=2000)
-    voice_gateway_enabled: bool = False  # reserved for the hosted gateway (P1); nothing reads it yet
-    voice_gateway_base_url: str = ""
+    # AI gateway (P1 for STT, LLM and TTS): the separately deployed Cloudflare Worker in railsaathi-gateway/. Optional:
+    # with no URL (or an invalid one) the app runs exactly as before on P2/P3. See app/gateway/ and docs/AI_GATEWAY.md.
+    ai_gateway_enabled: bool = Field(default=True, validation_alias=AliasChoices(
+        "AI_GATEWAY_ENABLED", "VOICE_GATEWAY_ENABLED", "ai_gateway_enabled"))
+    ai_gateway_url: str = Field(default="", validation_alias=AliasChoices(
+        "AI_GATEWAY_URL", "VOICE_GATEWAY_BASE_URL", "ai_gateway_url"))
+    ai_gateway_token: SecretStr | None = None  # private backend credential; unset = anonymous guest (if the gateway allows)
+    ai_gateway_capabilities: str = "stt,llm,tts"  # which capabilities may use the gateway
+    ai_gateway_timeout_ms: int = Field(default=5000, ge=500, le=30_000)  # one LLM call (also clipped to the turn deadline)
+    ai_gateway_stt_timeout_ms: int = Field(default=10_000, ge=500, le=30_000)
+    # Above the gateway's own TTS limit (12 s): Flux voices (Hindi, Tamil) need several seconds per sentence.
+    ai_gateway_tts_timeout_ms: int = Field(default=13_000, ge=500, le=30_000)
     session_lock_ttl_ms: int = Field(default=45_000, ge=1000)
     session_lock_wait_seconds: float = Field(default=10.0, gt=0)
     # Number of trusted reverse proxies in front of the app, used to pick the client IP from X-Forwarded-For
@@ -137,6 +147,9 @@ class Settings(BaseSettings):
     # Env var RAILWAY_DATA_MODE (preferred) or DATA_PROVIDER.
     data_provider: str = Field(default="demo", validation_alias=AliasChoices("RAILWAY_DATA_MODE", "DATA_PROVIDER",
                                                                            "data_provider"))
+    # Live modes (ntes, railradar): accept any of the ~9,000 stations in data/stations_catalogue.json, not only the
+    # curated list. Ignored in demo mode (demo journeys exist only between the bundled stations).
+    all_india_stations: bool = True
     railradar_api_key: SecretStr | None = None
     railradar_base_url: str = "https://api.railradar.in"
     railradar_timeout_seconds: float = Field(default=10.0, gt=0)

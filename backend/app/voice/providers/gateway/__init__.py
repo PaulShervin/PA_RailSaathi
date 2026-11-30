@@ -1,5 +1,5 @@
-"""Reserved for the hosted speech gateway (priority P1). Intentionally empty: nothing here is implemented or simulated.
+"""P1 speech providers through the RailSaathi AI gateway (Deepgram STT/TTS). See client.py and docs/AI_GATEWAY.md.
 
-The registry reports `gateway` as `configured: false, reason: "not_implemented"` until an `SttProvider` /
-`TtsProvider` with id "gateway" is registered. See README.md in this folder.
+Registered by `app.gateway.wiring.register_gateway_speech` only when AI_GATEWAY_URL is a valid URL; otherwise the
+registry reports `gateway` as `configured: false, reason: "not_configured"` and speech runs on P2/P3.
 """

@@ -1,0 +1,14 @@
+# Local development secrets for `npx wrangler dev`. Copy to .dev.vars (git-ignored). NEVER commit real values.
+# In production these are Cloudflare Workers Secrets: `npx wrangler secret put <NAME>`.
+
+# Deepgram key (introductory credits only; keep the Deepgram account WITHOUT a payment method).
+DEEPGRAM_API_KEY=
+# Gemini Developer API key from a project WITHOUT Cloud Billing (free tier only).
+GEMINI_API_KEY=
+# Comma-separated backend credentials, each at least 32 characters (generate: openssl rand -hex 32).
+# The RailSaathi backend sends one as `Authorization: Bearer <token>` (AI_GATEWAY_TOKEN). Several allow rotation.
+GATEWAY_TOKENS=
+# Optional: salt for hashing client IPs in the rate limiter (IPs are never stored in clear).
+IP_HASH_SALT=
+# Optional emergency switch: set to "on" to refuse every request without redeploying code.
+KILL_SWITCH=

@@ -2,6 +2,7 @@
 `/api/voice/{providers,transcribe,synthesize}` routes. Real-model and real-engine tests are in test_voice_local_real.py
 and skip themselves when the model or eSpeak NG is not installed."""
 
+import os
 import io
 import math
 import struct
@@ -114,7 +115,7 @@ def make_app(speech=None, **overrides):
 # ---- configuration and ordering ---------------------------------------------------------------------------------------
 def test_defaults_work_without_any_env():
     s = Settings(_env_file=None)
-    assert (s.voice_local_enabled, s.voice_stt_device, s.voice_stt_compute_type, s.voice_stt_cpu_threads) == (True, "cpu", "int8", 4)
+    assert (s.voice_local_enabled, s.voice_stt_device, s.voice_stt_compute_type, s.voice_stt_cpu_threads) == (True, "cpu", "int8", max(2, min(8, os.cpu_count() or 4)))
     assert s.voice_stt_order == "gateway,local,browser" and s.voice_tts_order == "gateway,browser,local"
     assert s.ai_gateway_url == "" and s.ai_gateway_token is None  # gateway configured by URL only; off without it
     assert s.voice_stt_beam_size == 1 and s.voice_stt_max_concurrency == 1

@@ -4,6 +4,7 @@ AWS credentials are never read here directly: boto3 resolves them through the
 standard AWS credential chain (env vars, AWS_PROFILE, SSO, instance roles).
 """
 
+import os
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -104,7 +105,7 @@ class Settings(BaseSettings):
     voice_stt_allow_download: bool = False  # development only: let faster-whisper fetch the model when the dir is missing
     voice_stt_device: str = "cpu"
     voice_stt_compute_type: str = "int8"
-    voice_stt_cpu_threads: int = Field(default=4, ge=1, le=64)
+    voice_stt_cpu_threads: int = Field(default_factory=lambda: max(2, min(8, os.cpu_count() or 4)), ge=1, le=64)  # all cores up to 8: 4 threads was ~5x slower on a 12-thread laptop
     voice_stt_beam_size: int = Field(default=1, ge=1, le=10)
     voice_stt_max_bytes: int = Field(default=2_000_000, ge=1024)  # one uploaded utterance
     voice_stt_max_seconds: float = Field(default=30.0, gt=0)  # longest accepted utterance

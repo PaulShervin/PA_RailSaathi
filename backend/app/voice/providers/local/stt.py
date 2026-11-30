@@ -33,6 +33,12 @@ MIN_AVG_LOGPROB = -1.0
 MODEL_FILE = "model.bin"
 
 
+# Vocabulary hint for the short commands this app understands: biases Whisper toward railway words ("platform nine",
+# "PNR") instead of near-homophones. English only; it is a style prompt and never appears in the output.
+DOMAIN_PROMPT = ("Railway station assistant commands: take me to platform nine, where is my train, ticket counter, "
+                 "PNR status, train delay, cloakroom, waiting room, Chennai Central, which platform.")
+
+
 class LocalWhisperStt(SttProvider):
     id = "local"
     kind = "server"
@@ -157,7 +163,8 @@ class LocalWhisperStt(SttProvider):
         model = self._ensure_model()
         segments, info = model.transcribe(
             samples, language=None if language == "auto" else language, beam_size=self._s.voice_stt_beam_size,
-            vad_filter=True, condition_on_previous_text=False, without_timestamps=True)
+            vad_filter=True, condition_on_previous_text=False, without_timestamps=True,
+            initial_prompt=DOMAIN_PROMPT if language == "en" else None)
         parts = [seg.text.strip() for seg in segments
                  if not (seg.no_speech_prob > MAX_NO_SPEECH_PROB and seg.avg_logprob < MIN_AVG_LOGPROB)]
         text = " ".join(p for p in parts if p).strip()

@@ -149,8 +149,11 @@ export class LocalRecognizer implements Recognizer {
     try {
       rec = new Rec(this.stream, this.mime ? { mimeType: this.mime } : undefined)
     } catch { this.fatal('start_failed'); return }
-    this.chunks = []
-    rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) this.chunks.push(e.data) }
+    // Each recording owns its chunks. The previous recorder flushes its last chunk asynchronously after stop(); writing
+    // into a shared array put that headerless tail at the start of the next recording (an invalid WebM file).
+    const chunks: Blob[] = []
+    this.chunks = chunks
+    rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data) }
     rec.onerror = () => { this.discardRecording(); this.providerFailure('recorder_error') }
     this.recorder = rec
     this.endpointer = new Endpointer(this.deps.endpoint ?? DEFAULT_ENDPOINT)
@@ -189,7 +192,7 @@ export class LocalRecognizer implements Recognizer {
     this.recorder = null
     this.endpointer = null
     const epoch = this.epoch
-    const chunks = this.chunks
+    const chunks = this.chunks // keeps receiving this recorder's final flush until onstop
     this.chunks = []
     rec.onstop = () => {
       const blob = new Blob(chunks, { type: rec.mimeType || this.mime || 'audio/webm' })

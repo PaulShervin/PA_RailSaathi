@@ -29,10 +29,14 @@ export function FieldEditor({ field, journey: j, reference, t, onSave, onClose }
   return (
     <form onSubmit={submit} className="mt-2 space-y-2 rounded border border-rail-100 bg-rail-50 p-2" aria-label={`${t.edit} ${field}`}>
       {(field === 'origin' || field === 'destination') && (
-        <select id={id} aria-label={t.labels[field]} className={input} value={String(v.place ?? '')} onChange={(e) => set('place', e.target.value)}>
-          <option value="">{t.notSet}</option>
-          {reference?.places.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-        </select>
+        // Any station in India can be typed (name or code); the list only suggests the common places.
+        <>
+          <input id={id} aria-label={t.labels[field]} className={`${input} w-full`} list={`${id}-places`} maxLength={80}
+            autoComplete="off" placeholder={t.notSet} value={String(v.place ?? '')} onChange={(e) => set('place', e.target.value)} />
+          <datalist id={`${id}-places`}>
+            {reference?.places.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </datalist>
+        </>
       )}
       {field === 'journey_date' && (
         <div className="flex flex-wrap gap-2">

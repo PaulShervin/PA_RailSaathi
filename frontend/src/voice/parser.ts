@@ -91,17 +91,43 @@ function tourCamera(t: string): TourCameraAction | null {
   return null
 }
 
+/** A sentence that carries journey details ("from Agra to Jaipur tomorrow, two passengers"): it belongs to the planner,
+ *  which extracts every field, even when it also says "cheapest" or contains a number. */
+const PLANNING_DETAIL = /(^| )(from|to|tomorrow|today|tonight|morning|evening|night|passengers?|people|adults?|persons?|travel|travelling|going|reach|se|tak|ku|kal|jaana|jana|poganum)( |$)|\b(on|by) \d|\b\d{1,2}(st|nd|rd|th)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/
+const PICK_WORDS = ['select', 'choose', 'pick', 'take', 'book', 'go with', 'chuno', 'lo', 'edu', 'theru']
+const ORDINAL_WORDS: Record<string, number> = {
+  first: 1, '1st': 1, pehla: 1, pehle: 1, mudhal: 1, 'முதல்': 1, 'पहला': 1,
+  second: 2, '2nd': 2, dusra: 2, doosra: 2, dusre: 2, rendavathu: 2, 'இரண்டாவது': 2, 'दूसरा': 2,
+  third: 3, '3rd': 3, teesra: 3, 'மூன்றாவது': 3, 'तीसरा': 3,
+  fourth: 4, '4th': 4, chauthha: 4,
+  fifth: 5, '5th': 5,
+}
+
+/** Which option was meant: an ordinal ("the second"), "option 3" / "number 3", or a bare number in a short reply. */
+function optionNumber(t: string, words: string[]): number | null {
+  for (const w of words) if (w in ORDINAL_WORDS) return ORDINAL_WORDS[w]
+  const labelled = /\b(?:option|number|no|train number) (\d{1,2}|one|two|three|four|five)\b/.exec(t)
+  if (labelled) return numberIn(labelled[1])
+  if (words.length <= 4) return numberIn(t)
+  return null
+}
+
 function ordinalOrCriterion(t: string, text: string): VoiceAction | null {
+  const words = t.split(' ')
+  if (words.length > 9 || PLANNING_DETAIL.test(t)) return null
   if (has(t, 'cheapest', 'lowest fare', 'lowest cost', 'least expensive', 'sasta', 'kam kharcha', 'vilai kuraivu', 'மலிவான', 'सस्ता')) {
     return action('SELECT_OPTION', text, { criterion: 'cheapest' })
   }
   if (has(t, 'fastest', 'quickest', 'shortest', 'tez', 'vegama', 'வேகமான', 'सबसे तेज')) return action('SELECT_OPTION', text, { criterion: 'fastest' })
   if (/\b(earliest)\b/.test(t)) return action('SELECT_OPTION', text, { criterion: 'earliest' })
   if (/\b(latest)\b/.test(t)) return action('SELECT_OPTION', text, { criterion: 'latest' })
-  const pick = /(select|choose|pick|take|book|want|go with|chuno|lo|edu|theru|தேர்வு|चुनो|चुनें)/.test(t)
-  const n = numberIn(t)
-  const refersToOption = has(t, 'train', 'one', 'option', 'gaadi', 'rail', 'வண்டி', 'ரயில்', 'ट्रेन', 'second', 'third', 'first', 'fourth')
-  if (pick && n !== null && refersToOption && !has(t, 'platform', 'நடைமேடை', 'प्लेटफॉर्म')) return action('SELECT_OPTION', text, { index: n })
+  if (has(t, 'platform', 'நடைமேடை', 'प्लेटफॉर्म')) return null
+  const pick = word(t, ...PICK_WORDS) || has(t, 'தேர்வு', 'चुनो', 'चुनें')
+  const n = optionNumber(t, words)
+  // "Select the second train", "the second one", "option 3"; a bare number needs a pick verb or a very short reply.
+  if (n !== null && (pick || words.length <= 3 || words.some((w) => w in ORDINAL_WORDS) || /\boption\b/.test(t))) {
+    return action('SELECT_OPTION', text, { index: n })
+  }
   return null
 }
 
@@ -182,6 +208,9 @@ export function parseCommand(text: string, ctx: ParseContext): VoiceAction | nul
     if (has(t, 'another train', 'alternative', 'other train', 'find me another', 'different train')) return action('NEW_JOURNEY', text, {})
     return action('CHECK_DELAY', text, { train_number: train ? train[1] : null, use_confirmed_journey: !train })
   }
+
+  // ---- A route sentence ("trains from Agra to Jaipur") is journey planning, not a departure board ----
+  if (/(^| )from .+ to /.test(t) || /(^| )to .+ from /.test(t)) return action('PLAN_JOURNEY', text)
 
   // ---- Live information ----
   if (has(t, 'refresh', 'reload', 'update the status', 'update status', 'check again', 'phir se check', 'dobara check')) return action('REFRESH', text)

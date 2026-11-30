@@ -154,6 +154,41 @@ describe('LocalRecognizer', () => {
     r.dispose()
   })
 
+  it('each recording is a whole file: the previous recorder\'s late final chunk never leaks into the next one', async () => {
+    // Real browsers deliver the last chunk asynchronously after stop(), then fire onstop.
+    class LateFlushRecorder extends FakeRecorder {
+      static n = 0
+      id = (LateFlushRecorder.n += 1)
+      start() { this.state = 'recording'; this.ondataavailable?.({ data: new Blob([`HEADER${this.id}|`]) }) }
+      stop() {
+        this.state = 'inactive'
+        setTimeout(() => { this.ondataavailable?.({ data: new Blob([`TAIL${this.id}`]) }); this.onstop?.() }, 10)
+      }
+    }
+    const transcribe = vi.fn().mockResolvedValue({ text: '', no_speech: true })
+    const s = fakeStream()
+    const h = { onInterim: vi.fn(), onFinal: vi.fn(), onFatal: vi.fn(), onBusy: vi.fn(), onUtteranceFailed: vi.fn(), onProviderFailed: vi.fn(), onLevel: vi.fn() }
+    const r = new LocalRecognizer('en-IN', h, {
+      transcribe, mediaRecorder: LateFlushRecorder, getUserMedia: () => Promise.resolve(s.stream),
+      createAnalyser: () => ({ read: () => level, close: vi.fn() }), now: () => clock,
+    })
+    r.start()
+    await vi.advanceTimersByTimeAsync(0)
+    await speak()
+    await speak()
+    await vi.advanceTimersByTimeAsync(50)
+    r.dispose()
+    vi.useRealTimers() // FileReader runs on real timers
+    const read = (b: Blob) => new Promise<string>((resolve) => { const f = new FileReader(); f.onload = () => resolve(String(f.result)); f.readAsText(b) })
+    const texts = await Promise.all(transcribe.mock.calls.map(([blob]) => read(blob as Blob)))
+    expect(texts.length).toBeGreaterThanOrEqual(2)
+    for (const t of texts) {
+      const id = /^HEADER(\d+)\|/.exec(t)?.[1]
+      expect(id).toBeTruthy() // starts with its own header
+      expect(t).toBe(`HEADER${id}|TAIL${id}`) // and ends with its own tail, nothing from another recording
+    }
+  })
+
   it('never has two recordings at once', async () => {
     const { r } = make(vi.fn().mockResolvedValue({ text: '', no_speech: true }))
     r.start(); r.start(); r.start()

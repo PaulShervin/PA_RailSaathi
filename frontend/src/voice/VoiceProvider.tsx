@@ -15,6 +15,7 @@ import { validateAction, type VoiceAction } from './intents'
 import { startLevelMeter, type LevelMeter } from './levelMeter'
 import { INITIAL_MACHINE, isCurrent, step, type VoiceEvent, type VoiceMachine, type VoicePhase } from './machine'
 import { parseCommand, type ParseContext } from './parser'
+import { canSelect, loadBriefPref, planBrief, recommendationsKey, saveBriefPref } from './planBrief'
 import { getRecognitionCtor } from './recognizer'
 import { Speaker } from './speaker'
 import { canRecord } from './providers/local/recorder'
@@ -38,6 +39,8 @@ export interface VoiceUi {
   paused: boolean
   /** Interim words while the passenger is speaking, then the final transcript of the last utterance. */
   transcript: string
+  /** True while `transcript` holds words still being spoken (not yet sent). */
+  interim: boolean
   /** What the assistant last said (also shown, so detail is readable while only the key facts are spoken). */
   reply: string
   /** Live microphone level, 0..1. */
@@ -59,6 +62,9 @@ export interface VoiceUi {
   interrupt: () => void
   /** Run typed text through the same pipeline (the text fallback). */
   submitText: (text: string) => void
+  /** Speak a short brief of the recommended plan when new options arrive while voice is on (any screen). */
+  briefOn: boolean
+  setBriefOn: (on: boolean) => void
   bridge: VoiceBridge
 }
 
@@ -88,6 +94,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [machine, setMachine] = useState<VoiceMachine>(INITIAL_MACHINE)
   const machineRef = useRef(machine)
   const [transcript, setTranscript] = useState('')
+  const [interim, setInterim] = useState(false)
   const [reply, setReply] = useState('')
   const [level, setLevel] = useState(0)
   const [levelAvailable, setLevelAvailable] = useState(false)
@@ -105,6 +112,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const meterRef = useRef<LevelMeter | null>(null)
   const echoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const starting = useRef(false)
+  const [briefOn, setBriefOnState] = useState<boolean>(loadBriefPref)
+  const briefOnRef = useRef(briefOn)
+  briefOnRef.current = briefOn
+  const setBriefOn = useCallback((on: boolean) => { setBriefOnState(on); saveBriefPref(on) }, [])
 
   // Everything async reads the newest app state through this ref, never a stale render.
   const depsRef = useRef<ExecDeps>({ planner, client: planner.client, bridge, lang, go, back })
@@ -130,7 +141,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     return {
       screen: route,
       navigationActive: bridge.ctx.navigation.step !== null,
-      hasOptions: (d.planner.state?.recommendations?.recommendations.length ?? 0) > 0,
+      hasOptions: canSelect(d.planner.state),
       pendingConfirmation: bridge.ctx.pendingConfirmation !== null,
       tourActive: route === 'tour',
     }
@@ -214,6 +225,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     const after = send({ type: 'utterance' })
     const id = after.requestId
     setTranscript(text)
+    setInterim(false)
     try {
       const a = await understand(text, ctl.signal)
       if (!isCurrent(machineRef.current, id)) return
@@ -267,7 +279,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     const client = depsRef.current.client
     speaker.swap(buildSpeakerChain(client, tts, speaker.rate, setActiveTts))
     return buildRecognizerChain(client, stt, listenLangRef.current, {
-      onInterim: (t) => setTranscript(t),
+      onInterim: (t) => { setTranscript(t); setInterim(Boolean(t)) },
       onFinal: (t) => { void handlerRef.current(t) },
       onFatal: (code) => {
         setError(code)
@@ -302,13 +314,29 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const selected = selectedRecommendation(planner.state)
   useEffect(() => { bridge.patchAlerts({ trainNo: selected?.option.legs[0]?.train_no ?? bridge.ctx.alerts.trainNo }) }, [selected, bridge])
 
+  // Fresh recommendations while voice is on: brief the top plan, wherever the passenger is in the app (a typed request,
+  // a button or another screen). A spoken request that produced them speaks its own summary, so it is not repeated.
+  const briefedKey = useRef<string | null>(recommendationsKey(planner.state))
+  const recKey = recommendationsKey(planner.state)
+  useEffect(() => {
+    if (!recKey || recKey === briefedKey.current) return
+    briefedKey.current = recKey
+    const m = machineRef.current
+    if (!m.active || m.paused || !briefOnRef.current || m.phase !== 'listening') return
+    const state = depsRef.current.planner.state
+    const text = state ? planBrief(depsRef.current.lang, state) : null
+    if (!text) return
+    bridge.patch({ lastSpoken: text })
+    void notify(text)
+  }, [recKey, bridge, notify])
+
   const toggle = useCallback(() => {
     const m = machineRef.current
     if (m.active) {
       send({ type: 'end' })
       recRef.current?.dispose(); stopMeter()
       speaker.cancel(); abortRef.current?.abort()
-      setTranscript(''); setTranscribing(false)
+      setTranscript(''); setInterim(false); setTranscribing(false)
       return
     }
     if (!supported) { setError('start_failed'); return }
@@ -337,8 +365,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value: VoiceUi = {
-    supported, phase: machine.phase, active: machine.active, paused: machine.paused, transcript, reply, level, levelAvailable,
-    error, transcribing, engineMissing, activeStt, activeTts, rate, listenLang, setListenLang: setListenLangState, toggle, interrupt, submitText, bridge,
+    supported, phase: machine.phase, active: machine.active, paused: machine.paused, transcript, interim, reply, level, levelAvailable,
+    error, transcribing, engineMissing, activeStt, activeTts, rate, listenLang, setListenLang: setListenLangState, toggle, interrupt, submitText,
+    briefOn, setBriefOn, bridge,
   }
   return <VoiceCtx.Provider value={value}>{children}</VoiceCtx.Provider>
 }

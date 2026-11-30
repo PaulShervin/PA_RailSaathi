@@ -3,7 +3,7 @@ import { ApiError, api as defaultApi, type ApiClient } from '../api/client'
 import { errorText } from '../api/errorText'
 import type { HealthResponse, JourneyPatch, Language, PlannerResponse, ReferenceData } from '../api/types'
 import { STRINGS } from '../i18n/strings'
-import { loadState, saveState } from '../mobile/persist'
+import { loadMessages, loadState, saveMessages, saveState } from '../mobile/persist'
 import { MOBILE_STRINGS } from '../mobile/strings'
 
 export interface ChatMessage {
@@ -136,12 +136,21 @@ export function usePlanner(client: ApiClient = defaultApi) {
       }
       return startSession(langRef.current)
     }
-    run(resume)
+    void run(resume).then((ok) => {
+      // Same session after a reload: show the whole conversation again, not just the latest assistant message.
+      const restored = ok ? loadMessages(latestRef.current?.session_id ?? '') : []
+      if (restored.length > 0) {
+        nextId = Math.max(nextId, ...restored.map((msg) => msg.id + 1))
+        setMessages(restored)
+      }
+    })
     // Run once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const sid = response?.session_id ?? ''
+  // Keep this session's conversation in the tab (typed and spoken turns) so screens and reloads show all of it.
+  useEffect(() => { if (sid && messages.length > 0) saveMessages(sid, messages) }, [sid, messages])
   // A greeting follows the UI language: when the language changed after the session began (e.g. Tamil picked on
   // the home screen), the app shows its own greeting in the current language instead of the backend's.
   const shown = useMemo(() => messages.map((msg) => (msg.greeting && msg.greeting !== language
@@ -163,9 +172,10 @@ export function usePlanner(client: ApiClient = defaultApi) {
     retry: () => retryRef.current && run(retryRef.current),
     send: (text: string) => run(() => client.sendMessage(sid, text, language), text),
     patch: (patch: JourneyPatch) => run(() => client.patchJourney(sid, patch)),
-    recommend: () => run(() => client.recommendations(sid)),
-    select: (optionId: string) => run(() => client.select(sid, optionId)),
-    confirm: (optionId: string | null) => run(() => client.confirm(sid, optionId)),
+    /** `userText` (a spoken or typed request) is shown in the chat as the passenger's turn. */
+    recommend: (userText?: string) => run(() => client.recommendations(sid), userText),
+    select: (optionId: string, userText?: string) => run(() => client.select(sid, optionId), userText),
+    confirm: (optionId: string | null, userText?: string) => run(() => client.confirm(sid, optionId), userText),
     reassess: (eventId: string | null) => run(() => client.reassess(sid, eventId)),
     cancel: () => run(() => client.cancel(sid)),
     restart: () => run(() => startSession(language)),

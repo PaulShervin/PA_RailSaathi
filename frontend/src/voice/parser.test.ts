@@ -108,3 +108,28 @@ describe('voice parser: choosing, goals, ticketing, tour, planning', () => {
     expect(i('')).toBeNull()
   })
 })
+
+describe('voice parser: planning sentences are not option picks', () => {
+  const opts = { hasOptions: true }
+  it.each([
+    'I want a train from Chennai to Bangalore, one passenger',
+    'Find the cheapest train from Agra to Jaipur tomorrow',
+    'book a ticket to Madurai on 5th December for two people',
+    'Bangalore to Chennai one passenger tomorrow morning',
+    'I want to go to Lucknow on 12 Dec',
+  ])('%s -> planner', (text) => {
+    const r = p(text, opts)
+    expect(r?.intent ?? 'PLAN_JOURNEY').not.toBe('SELECT_OPTION')
+  })
+  it('still picks options from short choices', () => {
+    expect(p('the second one', opts)).toMatchObject({ intent: 'SELECT_OPTION', parameters: { index: 2 } })
+    expect(p('option 3', opts)).toMatchObject({ intent: 'SELECT_OPTION', parameters: { index: 3 } })
+    expect(p('take the first', opts)).toMatchObject({ intent: 'SELECT_OPTION', parameters: { index: 1 } })
+    expect(p('the cheapest', opts)?.parameters).toEqual({ criterion: 'cheapest' })
+  })
+  it('a route sentence is planning, not a departure board', () => {
+    expect(i('show me trains from Agra to Jaipur')).toBe('PLAN_JOURNEY')
+    expect(i('trains from Varanasi to Delhi tomorrow')).toBe('PLAN_JOURNEY')
+    expect(p('show departures from Chennai Central')?.intent).toBe('SHOW_DEPARTURES')
+  })
+})

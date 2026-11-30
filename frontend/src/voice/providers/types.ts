@@ -1,6 +1,6 @@
 // The speech-provider contract. The voice controller (VoiceProvider) talks only to these two shapes, so a provider is
 // added by implementing one and registering it in `registry.ts`; the orchestrator, parser, executor and screens never change.
-//   P1 gateway (hosted API gateway)  not implemented: see providers/gateway/README.md and docs/VOICE_GATEWAY_HANDOFF.md
+//   P1 gateway (cloud AI gateway)    served by the backend through the same endpoints as P2: see docs/AI_GATEWAY.md
 //   P2 local   (Faster Whisper + eSpeak NG on the backend)
 //   P3 browser (Web Speech API)
 import type { MicErrorCode } from '../../hooks/useSpeech'

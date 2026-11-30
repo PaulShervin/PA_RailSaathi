@@ -51,7 +51,7 @@ const NAV: { route: Route; key: 'home' | 'trips' | 'alerts' | 'profile'; Icon: t
 export function BottomNav() {
   const { route, go, m } = useApp()
   return (
-    <nav aria-label={m.nav.main} className="sticky bottom-0 z-20 grid grid-cols-4 border-t border-ink-100 bg-white pb-[env(safe-area-inset-bottom)]">
+    <nav aria-label={m.nav.main} className="z-20 grid shrink-0 grid-cols-4 border-t border-ink-100 bg-white pb-[env(safe-area-inset-bottom)]">
       {NAV.map(({ route: target, key, Icon }) => {
         const active = route === target
         return (
@@ -72,11 +72,13 @@ export function BottomNav() {
  */
 export function Screen({ children, header, nav = false, footer }: { children: ReactNode; header?: ReactNode; nav?: boolean; footer?: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-[440px] flex-col bg-white shadow-card sm:my-4 sm:min-h-[calc(100vh-2rem)] sm:overflow-hidden sm:rounded-[28px]">
-      {header}
-      <main className="flex flex-1 flex-col">
-        <div className="flex flex-1 flex-col">{children}</div>
-        {footer && <div className="sticky bottom-0 z-10 border-t border-ink-100 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</div>}
+    // App shell: the header stays at the top, the footer actions and bottom bar stay at the bottom, and only the
+    // content between them scrolls (the phone frame around it is mobile/PhoneFrame.tsx).
+    <div className="mx-auto flex h-full min-h-0 w-full flex-1 flex-col bg-white">
+      {header && <div className="shrink-0">{header}</div>}
+      <main className="flex min-h-0 flex-1 flex-col">
+        <div data-testid="screen-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">{children}</div>
+        {footer && <div className="z-10 shrink-0 border-t border-ink-100 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">{footer}</div>}
       </main>
       {nav && <BottomNav />}
     </div>

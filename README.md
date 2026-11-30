@@ -61,6 +61,10 @@ proxies `/api` to the backend on the same origin. Checks: `curl localhost:8080/h
 Copy [.env.example](.env.example) to `.env` to change the port (`HTTP_PORT`), data mode or optional keys.
 Stop with `docker compose down`.
 
+**Single image, no setup:** `docker build -t railsaathi . && docker run -p 8080:8080 railsaathi` (UI + API, live NTES
+data). `render.yaml` deploys the same image on Render's free plan. See
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#run-with-docker-no-setup).
+
 ## Quick start (Windows, macOS, Linux)
 
 Prerequisites: Python 3.12, [uv](https://docs.astral.sh/uv/) and Node.js 20+. No cloud account or API key is
